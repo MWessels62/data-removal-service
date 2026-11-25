@@ -1,0 +1,26 @@
+{{- /* A column headed exactly "Delistd" gets the .is-us class so comparison tables can lift it. */ -}}
+{{- $us := -1 -}}
+{{- $labels := slice -}}
+{{- range .THead }}{{ range $i, $c := . }}{{ $labels = $labels | append (strings.TrimSpace (plainify $c.Text)) }}{{ if eq (strings.TrimSpace (plainify $c.Text)) "Delistd" }}{{ $us = $i }}{{ end }}{{ end }}{{ end -}}
+<div class="table-scroll" role="region" tabindex="0" aria-label="Table">
+<table{{ with .Attributes.class }} class="{{ . }}"{{ end }}>
+  <thead>
+    {{- range .THead }}
+    <tr>
+      {{- range $i, $c := . }}
+      <th scope="col"{{ if eq $i $us }} class="is-us"{{ end }}{{ with .Alignment }} style="text-align: {{ . }}"{{ end }}>{{ .Text }}</th>
+      {{- end }}
+    </tr>
+    {{- end }}
+  </thead>
+  <tbody>
+    {{- range .TBody }}
+    <tr>
+      {{- range $i, $c := . }}
+      <td{{ with index $labels $i }} data-label="{{ . }}"{{ end }}{{ if eq $i $us }} class="is-us"{{ end }}{{ with .Alignment }} style="text-align: {{ . }}"{{ end }}>{{ .Text }}</td>
+      {{- end }}
+    </tr>
+    {{- end }}
+  </tbody>
+</table>
+</div>

@@ -1,0 +1,59 @@
+# Delistd web UI in Docker. See docs/docker.md.
+#
+#   docker compose up -d                                  # http://localhost:8080
+#   docker compose run --rm delistd send --dry-run         # any CLI command
+#
+# `fill` and the `mcp` browser tools need Chromium, which runs as its own
+# container behind the "browser" profile:
+#
+#   docker compose --profile browser up -d
+#   docker compose --profile browser run --rm delistd fill --pending
+# Both containers: read-only filesystem, no capabilities, no privilege gain.
+x-hardened: &hardened
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+services:
+  delistd:
+    build:
+      context: .
+      target: delistd
+    # Builds from this clone by default. To run the published image instead:
+    #   DELISTD_IMAGE=ghcr.io/drumandbytes/delistd:v2.2.0 docker compose up -d --pull always --no-build
+    image: ${DELISTD_IMAGE:-delistd:local}
+    container_name: delistd
+    # 127.0.0.1 only: the web UI has no login and holds your mail credentials.
+    # Never change this to "8080:8080" (that publishes it to your whole network).
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - eraser-data:/home/nonroot/.eraser
+    environment:
+      TZ: UTC # set your own, e.g. Europe/Berlin, so times in the UI match your clock
+      DELISTD_CHROME_URL: http://chrome:9222
+      # Reached from another machine through a reverse proxy? Add its hostname (docs/docker.md):
+      # DELISTD_ALLOWED_HOSTS: "lan,local,delistd.example.com"
+    <<: *hardened
+    restart: unless-stopped
+
+  chrome:
+    profiles: [browser]
+    # Stock headless Chromium (chromedp's headless-shell), pinned by tag and
+    # digest. Dependabot's docker-compose ecosystem bumps both.
+    image: chromedp/headless-shell:159.0.8144.0@sha256:691a2f658d68e9855d4be3611b6818378c40bb92a0381a1a239db5c021117e9f
+    container_name: delistd-chrome
+    # No published port: the DevTools endpoint controls the browser, and only
+    # the delistd container on this compose network may reach it.
+    expose: ["9222"]
+    # Chromium's renderers use shared memory; Docker's 64 MB default is small.
+    shm_size: "1gb"
+    tmpfs: [/tmp]
+    <<: *hardened
+    restart: unless-stopped
+
+volumes:
+  eraser-data:
+    # a fixed name, so `docker run -v eraser-data:...` (backups, mcp) reaches
+    # the same data as compose instead of a new, empty volume
+    name: eraser-data

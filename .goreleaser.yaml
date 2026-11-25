@@ -1,0 +1,120 @@
+# GoReleaser config - https://goreleaser.com
+# Cut a release by pushing a tag: git tag v0.1.0 && git push origin v0.1.0
+version: 2
+
+project_name: delistd
+
+before:
+  hooks:
+    # Just prime the module cache. `go mod tidy` here would rewrite go.mod
+    # mid-release; CI already verifies it on the merge that precedes a tag.
+    - go mod download
+
+builds:
+  - id: delistd
+    main: ./cmd/delistd
+    binary: delistd
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+
+  # Deprecated alias: the same program under its old name, so existing scripts, OS schedules
+  # and muscle memory keep working. It prints a rename notice and goes away in the next
+  # major release. Not built for Windows ('binary' archives can't hold two executables).
+  - id: eraser
+    main: ./cmd/delistd
+    binary: eraser
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{.Version}}
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: delistd
+    formats: [tar.gz]
+    # the eraser alias isn't built for Windows, so its archives hold one binary and the rest two
+    allow_different_binary_count: true
+    format_overrides:
+      - goos: windows
+        formats: [zip, binary]
+    name_template: >-
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
+    files:
+      - README.md
+      - EU-NOTES.md
+      - LICENSE
+      - config.example.yaml
+
+checksum:
+  name_template: checksums.txt
+
+source:
+  enabled: true
+
+changelog:
+  sort: asc
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - Merge pull request
+
+release:
+  github:
+    owner: drumandbytes
+    name: delistd
+  draft: false
+  prerelease: auto
+  # release-please already created the release (with its own changelog) by
+  # the time a tag push gets here; append artifacts to it instead of
+  # overwriting its notes with the changelog config below.
+  mode: keep-existing
+
+# macOS: brew install drumandbytes/homebrew-tap/delistd
+# The binary is unsigned and Homebrew keeps the Gatekeeper quarantine on cask
+# installs (brew trust doesn't clear it), so a postflight step removes it.
+# Integrity still comes from the cask's sha256 check.
+# ponytail: xattr hook; Developer ID signing + notarization if we get an
+# Apple developer account.
+homebrew_casks:
+  - name: delistd
+    repository:
+      owner: drumandbytes
+      name: homebrew-tap
+      branch: main
+    directory: Casks
+    homepage: "https://delistd.dev/"
+    # both executables: `eraser` is the deprecated alias (see the build above)
+    binaries: [delistd, eraser]
+    description: "Send data removal requests to data brokers"
+    license: "MIT"
+    commit_author:
+      name: dnb-robot[bot]
+      email: 4773076+dnb-robot[bot]@users.noreply.github.com
+    # postflight_steps, not hooks.post.install: GoReleaser renders hooks as a
+    # Ruby `postflight` block, which Homebrew deprecated. chdir "." is the staged path
+    # (no {{staged_path}}: GoReleaser would read it as its own template)
+    custom_block: |
+      postflight_steps do
+        on_macos do
+          run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "delistd"], chdir: "."
+          run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "eraser"], chdir: "."
+        end
+      end
+    caveats: |
+      Eraser is now Delistd. The `eraser` command still works for now, but will be removed
+      in a future major release; use `delistd`.
+
+      Config lives at ~/.eraser/config.yaml (unchanged). Start with:
+        delistd serve      # web UI at http://localhost:8080
+      `delistd fill` / `delistd confirm` also need Chrome installed.

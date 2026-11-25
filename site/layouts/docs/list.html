@@ -1,0 +1,27 @@
+{{ define "head" }}
+{{- if not .Params.docs_version }}{{ range hugo.Data.docs_versions.versions }}{{ if .latest }}
+<meta http-equiv="refresh" content="0; url={{ printf "/docs/%s/" .slug | relURL }}">
+{{- end }}{{ end }}{{ end }}
+{{ end }}
+
+{{ define "main" }}
+<div class="prose">
+  {{ if .Params.docs_version }}
+  <p class="crumb"><a href="{{ "/" | relURL }}">Home</a> <span class="sep" aria-hidden="true">/</span> <a href="{{ partial "docs-home.html" . }}">Docs</a></p>
+  {{ partial "docs-nav.html" . }}
+  <h1>{{ .Title }}</h1>
+  <ul class="linklist">
+    {{ range .Pages.ByTitle }}<li><a href="{{ .RelPermalink }}">{{ .Title }}</a></li>{{ end }}
+  </ul>
+  {{ else }}
+  <h1>{{ .Title }}</h1>
+  {{ range hugo.Data.docs_versions.versions }}{{ if .latest }}<p>Opening the latest release, <a href="{{ printf "/docs/%s/" .slug | relURL }}">{{ .label }}</a>…</p>{{ end }}{{ end }}
+  {{ .Content }}
+  <ul class="linklist">
+    {{ range hugo.Data.docs_versions.versions }}
+    <li><a href="{{ printf "/docs/%s/" .slug | relURL }}">{{ .label }}</a>{{ if .latest }} (latest stable){{ else if eq .status "beta" }} (prerelease){{ else if eq .status "nightly" }} (from <code>main</code>){{ end }}</li>
+    {{ end }}
+  </ul>
+  {{ end }}
+</div>
+{{ end }}

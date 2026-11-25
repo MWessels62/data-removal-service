@@ -1,0 +1,93 @@
+name: Docker
+
+# Builds the image and smoke-tests it: the distroless delistd image serves the
+# web UI on the published loopback port and still refuses a non-loopback Host,
+# and delistd's browser and MCP test suites run against the stock Chromium image
+# from compose.yaml over the DevTools port. Not a required check; ci.yml covers
+# the Go code itself.
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - compose.yaml
+      - .dockerignore
+      - go.mod
+      - go.sum
+      - cmd/delistd/cmd_serve.go
+      - internal/web/server.go
+      - internal/browser/**
+      - internal/config/container.go
+      - internal/config/machineid_linux.go
+      - .github/workflows/docker.yml
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    name: Build and smoke-test the images
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - name: Build
+        run: |
+          docker build -t delistd:ci .
+
+      - name: Web UI on loopback, Host check, volume ownership
+        run: |
+          docker volume create delistd-ci
+          docker run -d --name delistd-ci --read-only --cap-drop ALL -p 127.0.0.1:8080:8080 -v delistd-ci:/home/nonroot/.eraser delistd:ci
+          for _ in $(seq 1 30); do curl -fs -o /dev/null http://localhost:8080/setup && break; sleep 1; done
+          code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/)
+          [ "$code" = 302 ] || { echo "GET / = $code, want 302 to /setup"; exit 1; }
+          # the image default (lan,local): a private IP or a local name is fine, a public hostname is not
+          for h in 192.168.1.20:8080 tower:8080 tower.local:8080; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $h" http://localhost:8080/)
+            [ "$code" = 302 ] || { echo "Host $h = $code, want 302 to /setup"; exit 1; }
+          done
+          for h in evil.example.com 8.8.8.8:8080; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -H "Host: $h" http://localhost:8080/)
+            [ "$code" = 403 ] || { echo "Host $h = $code, want 403"; exit 1; }
+          done
+          # an empty setting is strict: only loopback
+          docker stop delistd-ci && docker rm delistd-ci
+          docker run -d --name delistd-ci --read-only --cap-drop ALL -e DELISTD_ALLOWED_HOSTS=none -p 127.0.0.1:8080:8080 -v delistd-ci:/home/nonroot/.eraser delistd:ci
+          for _ in $(seq 1 30); do curl -fs -o /dev/null http://localhost:8080/setup && break; sleep 1; done
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: 192.168.1.20:8080' http://localhost:8080/)
+          [ "$code" = 403 ] || { echo "strict Host = $code, want 403"; exit 1; }
+          # * accepts anything
+          docker stop delistd-ci && docker rm delistd-ci
+          docker run -d --name delistd-ci --read-only --cap-drop ALL -e DELISTD_ALLOWED_HOSTS="*" -p 127.0.0.1:8080:8080 -v delistd-ci:/home/nonroot/.eraser delistd:ci
+          for _ in $(seq 1 30); do curl -fs -o /dev/null http://localhost:8080/setup && break; sleep 1; done
+          code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: evil.example.com' http://localhost:8080/)
+          [ "$code" = 302 ] || { echo "allowed Host = $code, want 302 to /setup"; exit 1; }
+
+      - name: Delistd drives the Chromium image
+        # Host networking: the Go tests serve their pages on the runner's
+        # localhost, which the browser must reach too.
+        run: |
+          image=$(sed -n 's/^ *image: \(chromedp\/headless-shell:.*\)$/\1/p' compose.yaml)
+          docker run -d --name delistd-chrome-ci --read-only --tmpfs /tmp --cap-drop ALL --shm-size=1g --network host "$image"
+          for _ in $(seq 1 30); do curl -fs -o /dev/null http://127.0.0.1:9222/json/version && break; sleep 1; done
+          # -p 1: the MCP demo test launches its own Chrome, which times out when it competes with the browser tests
+          DELISTD_CHROME_URL=http://127.0.0.1:9222 go test -p 1 ./internal/browser ./internal/mcpserver
+
+      - name: Logs
+        if: always()
+        run: |
+          docker logs delistd-ci || true
+          docker logs delistd-chrome-ci || true

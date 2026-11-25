@@ -1,0 +1,49 @@
+name: Broker audit
+
+# Weekly check of each broker's mail domain and website. `--fix` clears
+# dead emails; a PR opens only if data/brokers.yaml changed.
+
+on:
+  schedule:
+    - cron: "17 6 * * 1" # Mondays 06:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: broker-audit
+  cancel-in-progress: true
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: true  # this workflow pushes with the checkout's credentials
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: "1.26"
+
+      - name: Validate structure
+        run: go run ./cmd/delistd validate-brokers
+
+      - name: Audit liveness and clear dead email domains
+        run: go run ./cmd/delistd audit-brokers --timeout 20 --fix | tee audit-summary.txt
+
+      - name: Re-validate after fix
+        run: go run ./cmd/delistd validate-brokers data/brokers.yaml
+
+      - name: Open prune PR if anything changed
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v8.1.3
+        with:
+          branch: broker-audit/prune
+          base: main
+          title: "fix(brokers): clear dead email domains (weekly audit)"
+          commit-message: "fix(brokers): clear dead email domains (weekly audit)"
+          body-path: audit-summary.txt
+          add-paths: data/brokers.yaml
+          delete-branch: true

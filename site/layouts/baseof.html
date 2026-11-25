@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="{{ "favicon.svg" | relURL }}" type="image/svg+xml">
+<link rel="apple-touch-icon" href="{{ "apple-touch-icon.png" | relURL }}">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1f1f23" media="(prefers-color-scheme: dark)">
+<title>{{ partial "page-title.html" . }}</title>
+<meta name="description" content="{{ with .Description }}{{ . }}{{ else }}{{ .Site.Params.description }}{{ end }}">
+<link rel="canonical" href="{{ .Permalink }}">
+{{ with .Params.robots }}<meta name="robots" content="{{ . }}">{{ end }}
+{{ partial "head-seo.html" . }}
+<link rel="stylesheet" href="{{ "css/site.css" | relURL }}">
+<!-- No analytics beacon here on purpose. Cloudflare injects one at the edge for
+     this host, and a hand-embedded tag would sit above it and win -- only the
+     first beacon on a page is used -- which is exactly why this site recorded
+     nothing while it had one. Never add one to internal/web/templates either:
+     that's the self-hosted UI, and beaconing from a user's own machine to
+     report their use of an erasure tool is what this product exists to avoid. -->
+{{ block "head" . }}{{ end }}
+</head>
+<body>
+<a href="#main" class="skip-link">Skip to main content</a>
+<header class="topbar">
+ <div class="container">
+  <a class="brand" href="{{ "/" | relURL }}">delistd</a>
+  <nav aria-label="Main">
+    {{ range .Site.Menus.main }}{{ $url := .URL }}{{ if eq .Name "Docs" }}{{ range hugo.Data.docs_versions.versions }}{{ if .latest }}{{ $url = printf "/docs/%s/" .slug }}{{ end }}{{ end }}{{ end }}<a href="{{ $url | relLangURL }}"{{ if $.IsMenuCurrent "main" . }} class="active"{{ end }}>{{ .Name }}</a>{{ end }}
+  </nav>
+  <a class="findbar" href="{{ "/brokers/" | relURL }}">Search the broker directory</a>
+  <a class="btn btn--primary" href="https://github.com/drumandbytes/delistd/releases">Download</a>
+ </div>
+</header>
+<main id="main" tabindex="-1"{{ if not .IsHome }} class="wrap"{{ end }}>
+{{ block "main" . }}{{ end }}
+</main>
+<footer class="foot">
+ <div class="container foot-grid">
+  <div>
+   <p class="foot-statement">Not legal advice — you're responsible for what you send</p>
+   <p class="foot-note">MIT licensed. Part of <a href="https://drumandbytes.com/projects/">Drumandbytes</a>.</p>
+  </div>
+  <ul>
+   <li><a href="https://github.com/drumandbytes/delistd"><svg class="gh-icon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg> Source code</a></li>
+   <li><a href="https://alternativeto.net/software/delistd/about/">Listed on AlternativeTo</a></li>
+   <li><a href="/privacy/">Privacy</a></li>
+   <li><a href="https://github.com/drumandbytes/delistd/issues/new">Something wrong or missing?</a></li>
+  </ul>
+ </div>
+</footer>
+</body>
+</html>

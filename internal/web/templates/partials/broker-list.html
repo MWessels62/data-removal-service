@@ -1,0 +1,89 @@
+<!-- Count header -->
+<div class="px-4 py-3 border-b border-[var(--border)] bg-elevated">
+    <p class="text-sm text-secondary">Showing <span class="font-medium text-primary">{{.Filtered}}</span> of <span class="font-medium text-primary">{{.Total}}</span> brokers{{if .CountryHidden}} <span class="text-muted">&middot; {{.CountryHidden}} hidden - they only handle countries other than {{.Country}}</span>{{end}}</p>
+</div>
+
+<!-- Desktop Table -->
+<div class="hidden md:block overflow-x-auto">
+    <table class="table">
+        <thead>
+            <tr>
+                <th>Broker</th>
+                <th>Category</th>
+                <th>Region</th>
+                <th>Status</th>
+                <th class="text-right">Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Brokers}}
+            <tr>
+                <td>
+                    <div class="flex flex-col">
+                        <span class="font-medium text-primary">{{.Name}}</span>
+                        {{if .Email}}
+                        <span class="text-sm text-muted">{{.Email}}</span>
+                        {{else}}
+                        <span class="text-sm text-warning" title="Needs manual follow-up - no email on file">No email on file</span>
+                        {{end}}
+                        {{if .Countries}}<span class="badge badge-neutral" title="Only handles requests from these countries">Only {{range $i, $c := .Countries}}{{if $i}}, {{end}}{{$c}}{{end}}</span>{{end}}
+                    </div>
+                </td>
+                <td>
+                    {{if .Category}}
+                    <span class="badge badge-neutral">{{.Category}}</span>
+                    {{else}}
+                    <span class="text-muted">—</span>
+                    {{end}}
+                </td>
+                <td>
+                    {{if .Region}}
+                    <span class="text-secondary uppercase text-sm">{{.Region}}</span>
+                    {{else}}
+                    <span class="text-muted">—</span>
+                    {{end}}
+                </td>
+                <td id="status-{{.ID}}">{{template "partials/broker-status.html" .}}</td>
+                <td class="text-right">
+                    <div id="actions-{{.ID}}" class="flex items-center justify-end gap-2">{{template "partials/broker-actions-desktop.html" .}}</div>
+                </td>
+            </tr>
+            {{else}}
+            <tr>
+                <td colspan="5" class="py-12 text-center">{{template "partials/broker-empty.html" .}}</td>
+            </tr>
+            {{end}}
+        </tbody>
+    </table>
+</div>
+
+<!-- Mobile Cards -->
+<div class="md:hidden divide-y divide-[var(--border-subtle)]">
+    {{range .Brokers}}
+    <div class="p-4">
+        <div class="flex items-start justify-between gap-3 mb-3">
+            <div class="min-w-0">
+                <h3 class="font-medium text-primary">{{.Name}}</h3>
+                {{if .Email}}
+                <p class="text-sm text-muted break-all">{{.Email}}</p>
+                {{else}}
+                <p class="text-sm text-warning">No email on file</p>
+                {{end}}
+            </div>
+            <div id="status-mobile-{{.ID}}">{{template "partials/broker-status.html" .}}</div>
+        </div>
+        <div class="flex flex-wrap items-center gap-2 mb-3 text-sm">
+            {{if .Category}}
+            <span class="badge badge-neutral">{{.Category}}</span>
+            {{end}}
+            {{if .Region}}
+            <span class="text-muted uppercase">{{.Region}}</span>
+            {{end}}
+            {{if .Countries}}<span class="badge badge-neutral" title="Only handles requests from these countries">Only {{range $i, $c := .Countries}}{{if $i}}, {{end}}{{$c}}{{end}}</span>{{end}}
+        </div>
+        <div id="actions-mobile-{{.ID}}" class="flex gap-2">{{template "partials/broker-actions-mobile.html" .}}</div>
+    </div>
+    {{else}}
+    <div class="p-8 text-center">{{template "partials/broker-empty.html" .}}</div>
+    {{end}}
+</div>
