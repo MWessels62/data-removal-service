@@ -21,6 +21,7 @@
                 {{else if eq .Result "blocked"}}<span class="chip chip-error">Blocked {{.At.Format "2 Jan 2006"}}</span>
                 {{else}}<span class="chip chip-neutral">Not searched yet</span>{{end}}
                 {{if .Moved}}<span class="chip chip-info">Moved on since</span>{{end}}
+                {{if .Again}}<span class="chip chip-warning">Search again due</span>{{end}}
             </div>
             <p class="text-sm text-secondary mt-1">
                 <a href="{{.SearchURL}}" class="underline" target="_blank" rel="noopener noreferrer">Search {{.Name}}</a>

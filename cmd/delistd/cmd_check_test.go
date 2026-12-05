@@ -47,6 +47,7 @@ const checkBrokersYAML = `brokers:
   - id: us-one
     name: US One
     email: privacy@us-one.example
+    website: https://www.us-one.example
     region: us
     category: people-search
 `
@@ -158,7 +159,7 @@ func TestSendCheckEndToEnd(t *testing.T) {
 
 	// A check is sent once...
 	out, _ = e.run(t, "", "send", "--stage", "check")
-	mustContain(t, out, "every selected broker has already been sent a check")
+	mustContain(t, out, "every selected broker has been sent a check, and none is due a reminder or a re-check")
 	// ...unless you ask for another.
 	out, _ = e.run(t, "", "send", "--stage", "check", "--broker", "za-one", "--resend")
 	mustContain(t, out, "Complete: 1 checks sent")

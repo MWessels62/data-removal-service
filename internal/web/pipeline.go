@@ -121,6 +121,7 @@ func pipelineLabel(kind string) string {
 		"check_sent": "Check sent", "check_needs_you": "Check needs you", "check_holds_data": "Ready for removal",
 		"check_not_found": "Not found", "check_no_reply": "No reply",
 		"holds_data": "Holds data", "identity_required": "Wants ID",
+		"due_reminder": "Reminder due", "due_recheck": "Re-check due", "due_research": "Search again",
 	}
 	if label, ok := labels[kind]; ok {
 		return label
@@ -359,6 +360,26 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 				}
 			}
 			v.Items = append(v.Items, pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: string(r.PipelineStatus), Label: pipelineLabel(string(r.PipelineStatus)), Subject: r.Email, Snippet: snippet, URL: link, Action: action, At: r.SentAt, ID: r.ID, Step: stepLabel(r.Stage)})
+		}
+		if v.ShowCheck && f.View != "requests" && !f.NeedsReview {
+			for _, d := range s.dueChecks(s.getConfig(), profileID) {
+				if !matches(d.BrokerName, d.BrokerID) {
+					continue
+				}
+				item := pipelineItem{BrokerName: d.BrokerName, BrokerID: d.BrokerID, Kind: "due_" + string(d.Kind), Label: pipelineLabel("due_" + string(d.Kind)), At: d.Since, Step: "Check"}
+				switch d.Kind {
+				case history.DueReminder:
+					item.Snippet = "No reply to its check since " + d.Since.Format("2 Jan 2006") + ". One reminder goes out with the next check run."
+					item.URL, item.Action = "/pipeline/check?broker_ids="+url.QueryEscape(d.BrokerID), "Send reminder"
+				case history.DueRecheck:
+					item.Snippet = "Its last answer was " + d.Since.Format("2 Jan 2006") + ". Brokers re-list people, so it is worth asking again."
+					item.URL, item.Action = "/pipeline/check?broker_ids="+url.QueryEscape(d.BrokerID), "Check again"
+				case history.DueResearch:
+					item.Snippet = "You last searched its site on " + d.Since.Format("2 Jan 2006") + ". Search it again and record what it shows."
+					item.URL, item.Action = "/pipeline/search#site-"+d.BrokerID, "Search again"
+				}
+				v.Items = append(v.Items, item)
+			}
 		}
 		sort.SliceStable(v.Items, func(i, j int) bool {
 			a, b := v.Items[i], v.Items[j]

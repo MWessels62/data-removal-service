@@ -1,0 +1,53 @@
+package config
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestPhase6OptionsDefaults(t *testing.T) {
+	cfg, err := Load(writeTestConfig(t, minimalConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := cfg.Options
+	if o.Unverifiable() != UnverifiableHold || !o.CheckReminderOn() || o.AutoAdvance ||
+		o.RecheckNotFoundDays() != 90 || o.RecheckNoDataDays() != 180 {
+		t.Errorf("defaults: unverifiable %q reminder %v advance %v recheck %d/%d",
+			o.Unverifiable(), o.CheckReminderOn(), o.AutoAdvance, o.RecheckNotFoundDays(), o.RecheckNoDataDays())
+	}
+}
+
+func TestPhase6OptionsRead(t *testing.T) {
+	cfg, err := Load(writeTestConfig(t, minimalConfig+`options:
+  flow: check_first
+  unverifiable_brokers: Minimal
+  check_reminder: never
+  auto_advance: true
+  recheck_days:
+    not_found: 30
+    no_data: 365
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := cfg.Options
+	if o.Unverifiable() != UnverifiableMinimal || o.CheckReminderOn() || !o.AutoAdvance ||
+		o.RecheckNotFoundDays() != 30 || o.RecheckNoDataDays() != 365 {
+		t.Errorf("read: %+v", o)
+	}
+}
+
+func TestPhase6OptionsRejectTypos(t *testing.T) {
+	for name, tc := range map[string]struct{ options, want string }{
+		"unverifiable typo": {"  unverifiable_brokers: minimum\n", "options.unverifiable_brokers"},
+		"reminder typo":     {"  check_reminder: twice\n", "options.check_reminder"},
+		"negative recheck":  {"  recheck_days:\n    not_found: -1\n", "recheck_days.not_found"},
+		"huge recheck":      {"  recheck_days:\n    no_data: 4000\n", "recheck_days.no_data"},
+	} {
+		_, err := Load(writeTestConfig(t, minimalConfig+"options:\n"+tc.options))
+		if err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: error = %v, want it to name %s", name, err, tc.want)
+		}
+	}
+}

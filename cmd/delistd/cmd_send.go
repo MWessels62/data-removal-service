@@ -211,13 +211,31 @@ func runSend() error {
 	// Under the check-first flow a removal request needs a decision: the
 	// broker named with --broker. Nothing else, a scheduled run included,
 	// sends one.
+	// options.unverifiable_brokers lets the brokers no check covers get a
+	// removal request anyway (minimal: name and email only).
+	minimalLetters := false
 	if stage == history.StageRemove && cfg.Options.CheckFirst() && len(brokerIDs) == 0 {
 		ready, err := store.ReadyForRemoval(activeProfile.ID)
 		if err != nil {
 			return fmt.Errorf("failed to read the pipeline: %w", err)
 		}
 		checkFirstHold(ready)
-		return nil
+		mode := cfg.Options.Unverifiable()
+		if mode == config.UnverifiableHold {
+			return nil
+		}
+		checked, err := store.GetBrokerStatusesForStage(activeProfile.ID, history.StageCheck)
+		if err != nil {
+			return fmt.Errorf("failed to read check history: %w", err)
+		}
+		brokers = unverifiable(brokers, activeProfile.Country, checked)
+		minimalLetters = mode == config.UnverifiableMinimal
+		fmt.Println()
+		if minimalLetters {
+			fmt.Printf("✉️  options.unverifiable_brokers is minimal: %d broker(s) no check covers get a removal request with your name and email only.\n", len(brokers))
+		} else {
+			fmt.Printf("✉️  options.unverifiable_brokers is full: %d broker(s) no check covers get the full removal letter.\n", len(brokers))
+		}
 	}
 
 	statusFilter = strings.ToLower(strings.TrimSpace(statusFilter))
@@ -236,8 +254,26 @@ func runSend() error {
 	if err != nil {
 		return fmt.Errorf("failed to check send history: %w", err)
 	}
+	var due map[string]history.Due
 	if stage == history.StageCheck {
-		brokers = filterChecksByStatus(brokers, statuses, statusFilter)
+		dueList, err := store.DueChecks(activeProfile.ID, dueSettings(cfg), time.Now())
+		if err != nil {
+			return fmt.Errorf("failed to read due checks: %w", err)
+		}
+		due = history.DueByBroker(dueList)
+		brokers = filterChecksByStatus(brokers, statuses, statusFilter, due)
+		reminders, rechecks := 0, 0
+		for _, b := range brokers {
+			switch due[b.ID].Kind {
+			case history.DueReminder:
+				reminders++
+			case history.DueRecheck:
+				rechecks++
+			}
+		}
+		if reminders+rechecks > 0 {
+			fmt.Printf("⏰ Includes %d reminder(s) for unanswered checks and %d re-check(s).\n", reminders, rechecks)
+		}
 	} else {
 		brokers = filterBrokersByStatus(brokers, statuses, statusFilter, time.Now())
 	}
@@ -245,7 +281,7 @@ func runSend() error {
 
 	if len(brokers) == 0 {
 		if stage == history.StageCheck && statusFilter == "eligible" {
-			fmt.Println("Nothing to send - every selected broker has already been sent a check. Use --resend to send another.")
+			fmt.Println("Nothing to send - every selected broker has been sent a check, and none is due a reminder or a re-check. Use --resend to send another.")
 			return nil
 		}
 		fmt.Printf("Nothing to send - no brokers match status %q.\n", statusFilter)
@@ -254,8 +290,17 @@ func runSend() error {
 
 	// Manual mode: never touch SMTP. Walk the list, show each email, and
 	// record the ones the user confirms they've sent by hand.
+	optsFor := func(b broker.Broker) email.RequestOptions {
+		var o email.RequestOptions
+		if d := due[b.ID]; stage == history.StageCheck && d.Kind == history.DueReminder {
+			o.ReminderOf = d.Since
+		}
+		o.Minimal = stage == history.StageRemove && minimalLetters
+		return o
+	}
+
 	if manualMode && !cfg.Options.DryRun {
-		return runSendManual(cfg, activeProfile, brokers, store, stage)
+		return runSendManual(cfg, activeProfile, brokers, store, stage, optsFor)
 	}
 
 	// Enforce the rolling daily send cap so a large broker list can't blow
@@ -333,7 +378,7 @@ func runSend() error {
 		}
 
 		if cfg.Options.DryRun {
-			emailMsg, err := renderRequest(tmplEngine, stage, cfg.Options.Template, activeProfile.Profile, b)
+			emailMsg, err := renderRequestWith(tmplEngine, stage, cfg.Options.Template, activeProfile.Profile, b, optsFor(b))
 			if err != nil {
 				fmt.Printf("  ❌ Failed to render template: %v\n", err)
 				failCount++
@@ -345,7 +390,7 @@ func runSend() error {
 			continue
 		}
 
-		record, err := email.SendRequest(context.Background(), sender, tmplEngine, stage, requestTemplate(stage, cfg.Options.Template, b), activeProfile, emailCfg.From, b)
+		record, err := email.SendRequestWith(context.Background(), sender, tmplEngine, stage, requestTemplate(stage, cfg.Options.Template, b), activeProfile, emailCfg.From, b, optsFor(b))
 		if err != nil {
 			fmt.Printf("  ❌ %v\n", err)
 			failCount++
@@ -397,7 +442,7 @@ func runSend() error {
 // runSendManual walks the broker list, prints each rendered email, and records
 // the ones the user says they've sent. No SMTP. In the check step it prints
 // the check letter and records the row as a check.
-func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, brokers []broker.Broker, store *history.Store, stage history.Stage) error {
+func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, brokers []broker.Broker, store *history.Store, stage history.Stage, optsFor func(broker.Broker) email.RequestOptions) error {
 	tmplEngine, err := template.NewEngine()
 	if err != nil {
 		return fmt.Errorf("failed to initialize templates: %w", err)
@@ -451,7 +496,8 @@ func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, broker
 			continue
 		}
 
-		email, err := renderRequest(tmplEngine, stage, tmplName, activeProfile.Profile, b)
+		opts := optsFor(b)
+		email, err := renderRequestWith(tmplEngine, stage, tmplName, activeProfile.Profile, b, opts)
 		if err != nil {
 			fmt.Printf("  ❌ Failed to render: %v\n", err)
 			skipped++
@@ -464,7 +510,9 @@ func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, broker
 		case strings.HasPrefix(ans, "q"):
 			return finishManual(recorded, skipped)
 		case strings.HasPrefix(ans, "s"):
-			if err := store.Add(manualSentRecord(activeProfile.ID, b, requestTemplate(stage, tmplName, b), stage)); err != nil {
+			rec := manualSentRecord(activeProfile.ID, b, requestTemplate(stage, tmplName, b), stage)
+			rec.MinimalProfile = opts.Minimal
+			if err := store.Add(rec); err != nil {
 				return fmt.Errorf("failed to record %s: %w", b.ID, err)
 			}
 			recorded++

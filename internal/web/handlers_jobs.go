@@ -14,6 +14,7 @@ import (
 	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/email"
 	"github.com/drumandbytes/delistd/internal/history"
+	emailtmpl "github.com/drumandbytes/delistd/internal/template"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -240,12 +241,37 @@ func effectiveDailyLimit(cfg *config.Config) int {
 
 // sendForStage sends one request in the given pipeline step: the check letter
 // (minimal profile), or the configured removal template.
-func (s *Server) sendForStage(ctx context.Context, sender *email.SMTPSender, stage history.Stage, cfg *config.Config, p config.NamedProfile, b broker.Broker) (*history.Record, error) {
+func (s *Server) sendForStage(ctx context.Context, sender *email.SMTPSender, stage history.Stage, cfg *config.Config, p config.NamedProfile, b broker.Broker, opts email.RequestOptions) (*history.Record, error) {
 	from := cfg.EmailForProfile(p).From
 	if stage == history.StageCheck {
-		return email.SendCheck(ctx, sender, s.tmplEngine, p, from, b)
+		return email.SendRequestWith(ctx, sender, s.tmplEngine, stage, emailtmpl.CheckTemplateFor(b), p, from, b, opts)
 	}
-	return email.SendRemoval(ctx, sender, s.tmplEngine, cfg.Options.Template, p, from, b)
+	return email.SendRequestWith(ctx, sender, s.tmplEngine, stage, cfg.Options.Template, p, from, b, opts)
+}
+
+// dueSettings are the config values that decide when a check is due a
+// reminder or a re-check (the CLI has the same).
+func dueSettings(cfg *config.Config) history.DueSettings {
+	return history.DueSettings{
+		SilenceDays:  cfg.Options.CheckSilenceDays,
+		NotFoundDays: cfg.Options.RecheckNotFoundDays(),
+		NoDataDays:   cfg.Options.RecheckNoDataDays(),
+		Reminders:    cfg.Options.CheckReminderOn(),
+	}
+}
+
+// dueChecks is the profile's due items by broker, or none when the history
+// can't be read.
+func (s *Server) dueChecks(cfg *config.Config, profileID string) map[string]history.Due {
+	if s.historyStore == nil || cfg == nil {
+		return nil
+	}
+	due, err := s.historyStore.DueChecks(profileID, dueSettings(cfg), time.Now())
+	if err != nil {
+		log.Printf("Warning: failed to read due checks: %v", err)
+		return nil
+	}
+	return history.DueByBroker(due)
 }
 
 // processSendJob runs in a background goroutine to send removal requests.
@@ -296,6 +322,12 @@ func (s *Server) processSendJobForStage(job *Job, toSend []BrokerWithStatus, sen
 		}
 	}
 
+	// A check due a reminder goes out as the reminder, as it does from the CLI.
+	var due map[string]history.Due
+	if stage == history.StageCheck {
+		due = s.dueChecks(cfg, activeProfile.ID)
+	}
+
 	for i, b := range toSend {
 		if job.IsCancelled() {
 			break
@@ -316,7 +348,11 @@ func (s *Server) processSendJobForStage(job *Job, toSend []BrokerWithStatus, sen
 		job.Update(sent, failed, b.Name, b.ID)
 
 		ctx, cancel := context.WithTimeout(job.Context(), 30*time.Second)
-		record, err := s.sendForStage(ctx, sender, stage, cfg, activeProfile, b.Broker)
+		var opts email.RequestOptions
+		if d := due[b.ID]; d.Kind == history.DueReminder {
+			opts.ReminderOf = d.Since
+		}
+		record, err := s.sendForStage(ctx, sender, stage, cfg, activeProfile, b.Broker, opts)
 		cancel()
 		if err != nil {
 			failed++

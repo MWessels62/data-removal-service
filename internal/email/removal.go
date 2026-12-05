@@ -26,33 +26,60 @@ func SendCheck(ctx context.Context, s *SMTPSender, eng *template.Engine, np conf
 	return SendRequest(ctx, s, eng, history.StageCheck, template.CheckTemplateFor(b), np, from, b)
 }
 
+// RequestOptions vary how a request is written. The zero value is the
+// ordinary letter for the step.
+type RequestOptions struct {
+	// ReminderOf, for a check, makes it the reminder of the check sent then.
+	ReminderOf time.Time
+	// Minimal, for a removal request, renders it with your name and email
+	// only (options.unverifiable_brokers: minimal).
+	Minimal bool
+}
+
+// RenderRequest renders the request for b in this step: every send, preview
+// and hand-send goes through it. A check always uses the minimal profile.
+func RenderRequest(eng *template.Engine, stage history.Stage, tmpl string, p config.Profile, b broker.Broker, opts RequestOptions) (*template.Email, error) {
+	switch {
+	case stage == history.StageCheck && !opts.ReminderOf.IsZero():
+		return eng.RenderCheckReminder(tmpl, p, b, opts.ReminderOf)
+	case stage == history.StageCheck:
+		return eng.RenderCheck(tmpl, p, b)
+	case opts.Minimal:
+		return eng.RenderMinimal(tmpl, p, b)
+	}
+	return eng.Render(tmpl, p, b)
+}
+
 // SendRequest is the one send path behind SendRemoval and SendCheck. A check
 // is always rendered with the minimal profile, so whatever tmpl contains it
 // cannot carry an address, phone number or date of birth.
 func SendRequest(ctx context.Context, s *SMTPSender, eng *template.Engine, stage history.Stage, tmpl string, np config.NamedProfile, from string, b broker.Broker) (*history.Record, error) {
+	return SendRequestWith(ctx, s, eng, stage, tmpl, np, from, b, RequestOptions{})
+}
+
+// SendRequestWith is SendRequest with options: a check reminder, or a
+// removal request with the minimal profile.
+func SendRequestWith(ctx context.Context, s *SMTPSender, eng *template.Engine, stage history.Stage, tmpl string, np config.NamedProfile, from string, b broker.Broker, opts RequestOptions) (*history.Record, error) {
 	if stage == "" {
 		stage = history.StageRemove
 	}
-	render := eng.Render
-	if stage == history.StageCheck {
-		render = eng.RenderCheck
-	}
-	rendered, err := render(tmpl, np.Profile, b)
+	rendered, err := RenderRequest(eng, stage, tmpl, np.Profile, b, opts)
 	if err != nil {
 		return nil, fmt.Errorf("failed to render template: %w", err)
 	}
 	result := s.Send(ctx, Message{To: b.Email, From: from, Subject: rendered.Subject, Body: rendered.Body})
 
 	record := &history.Record{
-		ProfileID:  np.ID,
-		BrokerID:   b.ID,
-		BrokerName: b.Name,
-		Email:      b.Email,
-		Template:   tmpl,
-		SentAt:     time.Now(),
-		Status:     history.StatusSent,
-		MessageID:  result.MessageID,
-		Stage:      stage,
+		ProfileID:      np.ID,
+		BrokerID:       b.ID,
+		BrokerName:     b.Name,
+		Email:          b.Email,
+		Template:       tmpl,
+		SentAt:         time.Now(),
+		Status:         history.StatusSent,
+		MessageID:      result.MessageID,
+		Stage:          stage,
+		MinimalProfile: stage == history.StageRemove && opts.Minimal,
 	}
 	if !result.Success {
 		record.Status = history.StatusFailed

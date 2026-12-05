@@ -79,7 +79,12 @@ type RequestEvidence struct {
 	// SiteSearch marks a search of the broker's public site that you did and
 	// recorded yourself: nothing was sent. SearchResult is found, not_found or
 	// blocked, and ListingURL the page that listed you (found only).
-	SiteSearch   bool   `json:"site_search,omitempty"`
+	SiteSearch bool `json:"site_search,omitempty"`
+	// Minimal marks a removal request sent with your name and email only
+	// (options.unverifiable_brokers: minimal); Reminder a check that was the
+	// reminder of an unanswered one.
+	Minimal      bool   `json:"minimal_profile,omitempty"`
+	Reminder     bool   `json:"check_reminder,omitempty"`
 	SearchResult string `json:"search_result,omitempty"`
 	ListingURL   string `json:"listing_url,omitempty"`
 }
@@ -246,10 +251,23 @@ func Build(
 		var earliestRemove, earliestCheck time.Time
 		var anyRemove, anyCheck, hasCheckRows bool
 		var removeTemplate, checkTemplate string
-		for _, req := range reqs {
+		var prev *history.Record // the last request that went out, for spotting a reminder
+		for i := range reqs {
+			req := reqs[i]
 			stage := req.Stage
 			if stage == "" {
 				stage = history.StageRemove
+			}
+			// A check sent while the previous one was still unanswered is the
+			// reminder of it, and is rebuilt as one.
+			var reminderOf time.Time
+			if stage == history.StageCheck && req.SentMethod != history.SentMethodSearch && prev != nil &&
+				prev.Stage == history.StageCheck && prev.SentMethod != history.SentMethodSearch &&
+				(prev.PipelineStatus == "" || prev.PipelineStatus == history.PipelineCheckSent) {
+				reminderOf = prev.SentAt
+			}
+			if req.Status != history.StatusFailed {
+				prev = &reqs[i]
 			}
 			re := RequestEvidence{
 				SentAt:     req.SentAt,
@@ -261,15 +279,25 @@ func Build(
 				Status:     string(req.Status),
 				Manual:     req.SentMethod == "manual",
 				Error:      req.Error,
+				Minimal:    req.MinimalProfile,
+				Reminder:   !reminderOf.IsZero(),
 			}
 			if b != nil {
-				render := engine.Render
-				if stage == history.StageCheck {
-					render = engine.RenderCheck // a check went out with the minimal profile
+				var mail *emailtmpl.Email
+				var err error
+				switch {
+				case !reminderOf.IsZero():
+					mail, err = engine.RenderCheckReminder(req.Template, profile, *b, reminderOf)
+				case stage == history.StageCheck:
+					mail, err = engine.RenderCheck(req.Template, profile, *b) // a check went out with the minimal profile
+				case req.MinimalProfile:
+					mail, err = engine.RenderMinimal(req.Template, profile, *b)
+				default:
+					mail, err = engine.Render(req.Template, profile, *b)
 				}
-				if email, err := render(req.Template, profile, *b); err == nil {
-					re.RenderedSubject = email.Subject
-					re.RenderedBody = email.Body
+				if err == nil {
+					re.RenderedSubject = mail.Subject
+					re.RenderedBody = mail.Body
 				}
 			}
 			if result, ok := history.SearchResultFor(req); ok {
@@ -499,7 +527,7 @@ period and are candidates for a complaint to a supervisory authority
   </div>
   {{else}}
   <div class="event {{.Status}}">
-    <strong>{{if eq .Stage "check"}}Check request sent{{else}}Request sent{{end}}{{if .Manual}} by hand{{end}}</strong> {{if nonzero .SentAt}}on {{datetime .SentAt}}{{end}} to {{.Recipient}}
+    <strong>{{if .Reminder}}Check reminder sent{{else if eq .Stage "check"}}Check request sent{{else}}Request sent{{end}}{{if .Manual}} by hand{{end}}{{if .Minimal}} (name and email only){{end}}</strong> {{if nonzero .SentAt}}on {{datetime .SentAt}}{{end}} to {{.Recipient}}
     ({{.Status}}{{if .Manual}}, recorded manually{{end}}{{if .Error}}: {{.Error}}{{end}})<br>
     <span class="muted">Legal basis:</span> {{.LegalBasis}}<br>
     {{if .MessageID}}<span class="muted">Message-ID:</span> <code>{{.MessageID}}</code><br>{{end}}

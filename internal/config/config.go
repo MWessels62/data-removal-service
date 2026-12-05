@@ -389,6 +389,71 @@ type Options struct {
 	// "gdpr" or "ccpa"), so the evidence report cites the right one. Empty
 	// keeps the generic wording.
 	CustomTemplateLaw string `yaml:"custom_template_law,omitempty"`
+	// RecheckDays is how long after a check's outcome it is checked again:
+	// not_found (a site search found nothing, default 90) and no_data (the
+	// broker said it holds nothing, default 180). 0 = the default.
+	RecheckDays RecheckDays `yaml:"recheck_days,omitempty"`
+	// CheckReminder is "once" (the default: one reminder for a check that has
+	// gone unanswered past check_silence_days, then it waits for you) or
+	// "never".
+	CheckReminder string `yaml:"check_reminder,omitempty"`
+	// UnverifiableBrokers is what flow: check_first does with brokers no check
+	// covers (outside your country's scope, not a people-search site): "hold"
+	// (the default: they get nothing until you name them), "minimal" (a
+	// removal request with your name and email only) or "full" (the full
+	// removal letter, as remove_all sends).
+	UnverifiableBrokers string `yaml:"unverifiable_brokers,omitempty"`
+	// AutoAdvance lets a scheduled run send removal requests to brokers that
+	// are Ready for removal. Off by default: you approve them with advance.
+	AutoAdvance bool `yaml:"auto_advance,omitempty"`
+}
+
+// RecheckDays is options.recheck_days.
+type RecheckDays struct {
+	NotFound int `yaml:"not_found,omitempty"`
+	NoData   int `yaml:"no_data,omitempty"`
+}
+
+// Defaults for options.recheck_days.
+const (
+	DefaultRecheckNotFoundDays = 90
+	DefaultRecheckNoDataDays   = 180
+)
+
+// The values of options.unverifiable_brokers.
+const (
+	UnverifiableHold    = "hold"
+	UnverifiableMinimal = "minimal"
+	UnverifiableFull    = "full"
+)
+
+// Unverifiable is options.unverifiable_brokers, defaulted to hold.
+func (o Options) Unverifiable() string {
+	if v := strings.ToLower(strings.TrimSpace(o.UnverifiableBrokers)); v != "" {
+		return v
+	}
+	return UnverifiableHold
+}
+
+// CheckReminderOn reports whether an unanswered check gets one reminder.
+func (o Options) CheckReminderOn() bool {
+	return !strings.EqualFold(strings.TrimSpace(o.CheckReminder), "never")
+}
+
+// RecheckNotFoundDays is recheck_days.not_found with its default applied.
+func (o Options) RecheckNotFoundDays() int {
+	if o.RecheckDays.NotFound > 0 {
+		return o.RecheckDays.NotFound
+	}
+	return DefaultRecheckNotFoundDays
+}
+
+// RecheckNoDataDays is recheck_days.no_data with its default applied.
+func (o Options) RecheckNoDataDays() int {
+	if o.RecheckDays.NoData > 0 {
+		return o.RecheckDays.NoData
+	}
+	return DefaultRecheckNoDataDays
 }
 
 // The values of Options.Flow.
@@ -417,6 +482,21 @@ func (o Options) validateFlowOptions() error {
 	case "", "popia", "gdpr", "ccpa":
 	default:
 		return fmt.Errorf("options.custom_template_law must be \"popia\", \"gdpr\" or \"ccpa\", not %q", o.CustomTemplateLaw)
+	}
+	for name, d := range map[string]int{"recheck_days.not_found": o.RecheckDays.NotFound, "recheck_days.no_data": o.RecheckDays.NoData} {
+		if d < 0 || d > 3650 {
+			return fmt.Errorf("options.%s must be between 0 and 3650, not %d", name, d)
+		}
+	}
+	switch strings.ToLower(strings.TrimSpace(o.CheckReminder)) {
+	case "", "once", "never":
+	default:
+		return fmt.Errorf("options.check_reminder must be \"once\" or \"never\", not %q", o.CheckReminder)
+	}
+	switch o.Unverifiable() {
+	case UnverifiableHold, UnverifiableMinimal, UnverifiableFull:
+	default:
+		return fmt.Errorf("options.unverifiable_brokers must be %q, %q or %q, not %q", UnverifiableHold, UnverifiableMinimal, UnverifiableFull, o.UnverifiableBrokers)
 	}
 	// The access-* letters only ask whether a broker holds anything. Sent as
 	// the removal template they would be recorded as removal requests.

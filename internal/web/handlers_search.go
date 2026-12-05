@@ -22,6 +22,8 @@ type siteSearchRow struct {
 	// taken the broker past this search in the Pipeline.
 	Moved    bool
 	FormOnly bool
+	// Again is true when options.recheck_days says to search the site again.
+	Again bool
 	// Error and Saved are the outcome of the last form sent for this site,
 	// shown in its own card because the page scrolls to it.
 	Error string
@@ -59,6 +61,7 @@ func (s *Server) handleSiteSearchPage(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	due := s.dueChecks(cfg, active.ID)
 	for _, b := range s.brokers().Brokers {
 		if !b.SiteSearchable() {
 			continue
@@ -70,6 +73,7 @@ func (s *Server) handleSiteSearchPage(w http.ResponseWriter, r *http.Request) {
 				row.Moved = lastAny[b.ID].ID != rec.ID
 			}
 		}
+		row.Again = due[b.ID].Kind == history.DueResearch
 		if q.Get("site") == b.ID {
 			row.Error, row.Saved = q.Get("error"), q.Get("error") == "" && q.Get("saved") == "1"
 		}

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/history"
@@ -116,6 +117,12 @@ func runPipelineStatus() error {
 		fmt.Printf("  Send their removal requests with: delistd send --broker %s\n", strings.Join(ids, ","))
 	}
 
+	if showCheckStep(cfg, pipelineStats) {
+		if due, err := store.DueChecks(activeProfile.ID, dueSettings(cfg), time.Now()); err == nil && len(due) > 0 {
+			printDue(due)
+		}
+	}
+
 	responseStats, err := store.GetResponseStats(activeProfile.ID)
 	if err != nil {
 		fmt.Printf("\n⚠️  Could not get response stats: %v\n", err)
@@ -148,4 +155,29 @@ func runPipelineStatus() error {
 	}
 
 	return nil
+}
+
+// printDue lists the check step's follow-ups and how each kind gets done.
+func printDue(due []history.Due) {
+	byKind := map[history.DueKind][]history.Due{}
+	for _, d := range due {
+		byKind[d.Kind] = append(byKind[d.Kind], d)
+	}
+	fmt.Println()
+	fmt.Println("⏰ Due in the check step:")
+	line := func(kind history.DueKind, what, how string) {
+		list := byKind[kind]
+		if len(list) == 0 {
+			return
+		}
+		ids := make([]string, 0, len(list))
+		for _, d := range list {
+			ids = append(ids, d.BrokerID)
+		}
+		fmt.Printf("  • %d %s: %s\n", len(list), what, strings.Join(ids, ", "))
+		fmt.Printf("    %s\n", how)
+	}
+	line(history.DueReminder, "reminder(s) for unanswered checks", "Sent by: delistd send --stage check (or the scheduled run)")
+	line(history.DueRecheck, "re-check(s)", "Sent by: delistd send --stage check, for brokers in your country's scope; name others with --broker")
+	line(history.DueResearch, "site(s) to search again", "Search each one, then: delistd mark-checked <id> --found <link> | --not-found | --blocked")
 }

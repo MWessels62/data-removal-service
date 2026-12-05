@@ -6,6 +6,7 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/email"
 	"github.com/drumandbytes/delistd/internal/history"
 	emailtmpl "github.com/drumandbytes/delistd/internal/template"
 )
@@ -50,17 +51,45 @@ func requestTemplate(stage history.Stage, removalTemplate string, b broker.Broke
 // renderRequest renders the request for b in this step. A check always uses
 // the minimal profile.
 func renderRequest(engine *emailtmpl.Engine, stage history.Stage, removalTemplate string, p config.Profile, b broker.Broker) (*emailtmpl.Email, error) {
-	tmpl := requestTemplate(stage, removalTemplate, b)
-	if stage == history.StageCheck {
-		return engine.RenderCheck(tmpl, p, b)
+	return renderRequestWith(engine, stage, removalTemplate, p, b, email.RequestOptions{})
+}
+
+// renderRequestWith is renderRequest for a reminder or a minimal removal letter.
+func renderRequestWith(engine *emailtmpl.Engine, stage history.Stage, removalTemplate string, p config.Profile, b broker.Broker, opts email.RequestOptions) (*emailtmpl.Email, error) {
+	return email.RenderRequest(engine, stage, requestTemplate(stage, removalTemplate, b), p, b, opts)
+}
+
+// dueSettings are the config values that decide when a check is due a
+// reminder or a re-check.
+func dueSettings(cfg *config.Config) history.DueSettings {
+	return history.DueSettings{
+		SilenceDays:  cfg.Options.CheckSilenceDays,
+		NotFoundDays: cfg.Options.RecheckNotFoundDays(),
+		NoDataDays:   cfg.Options.RecheckNoDataDays(),
+		Reminders:    cfg.Options.CheckReminderOn(),
 	}
-	return engine.Render(tmpl, p, b)
+}
+
+// unverifiable keeps the brokers no check covers: not scoped to the
+// profile's country, not a people-search site you can search yourself, and
+// never sent a check. options.unverifiable_brokers decides what they get
+// under flow: check_first.
+func unverifiable(brokers []broker.Broker, profileCountry string, checked map[string]history.BrokerStatus) []broker.Broker {
+	var out []broker.Broker
+	for _, b := range brokers {
+		if _, ok := checked[b.ID]; ok || b.ScopedTo(profileCountry) || b.SiteSearchable() {
+			continue
+		}
+		out = append(out, b)
+	}
+	return out
 }
 
 // filterChecksByStatus is filterBrokersByStatus for the check step. A check
-// asks one question, so it is never re-sent on a timer: "eligible" means the
-// broker has never been sent one, or the last one failed to go out.
-func filterChecksByStatus(brokers []broker.Broker, statuses map[string]history.BrokerStatus, statusFilter string) []broker.Broker {
+// isn't re-sent on the removal cooldown: "eligible" means the broker has never
+// been sent one, the last one failed to go out, or it is due a reminder or a
+// re-check (see history.DueChecks).
+func filterChecksByStatus(brokers []broker.Broker, statuses map[string]history.BrokerStatus, statusFilter string, due map[string]history.Due) []broker.Broker {
 	filtered := brokers[:0:0]
 	for _, b := range brokers {
 		status, exists := statuses[b.ID]
@@ -73,7 +102,8 @@ func filterChecksByStatus(brokers []broker.Broker, statuses map[string]history.B
 		case "failed":
 			include = exists && status.Status == history.StatusFailed
 		case "eligible":
-			include = !exists || status.Status != history.StatusSent
+			d := due[b.ID]
+			include = !exists || status.Status != history.StatusSent || d.Kind == history.DueReminder || d.Kind == history.DueRecheck
 		}
 		if include {
 			filtered = append(filtered, b)

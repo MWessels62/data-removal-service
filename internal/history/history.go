@@ -107,6 +107,9 @@ type Record struct {
 	// ListingURL is the page a site search found you on (sent_method "search",
 	// result found). Empty for everything else.
 	ListingURL string
+	// MinimalProfile marks a removal request rendered with your name and
+	// email only (options.unverifiable_brokers: minimal).
+	MinimalProfile bool
 }
 
 // BrokerResponse stores a classified response from a broker
@@ -287,6 +290,10 @@ func (s *Store) migrate() error {
 	if err := addColumnIfMissing(s.db, `ALTER TABLE removal_requests ADD COLUMN listing_url TEXT NOT NULL DEFAULT ''`); err != nil {
 		return err
 	}
+	// minimal_profile: 1 for a removal request sent with name and email only.
+	if err := addColumnIfMissing(s.db, `ALTER TABLE removal_requests ADD COLUMN minimal_profile INTEGER NOT NULL DEFAULT 0`); err != nil {
+		return err
+	}
 	if err := addColumnIfMissing(s.db, `ALTER TABLE pending_tasks ADD COLUMN actor TEXT NOT NULL DEFAULT 'human'`); err != nil {
 		return err
 	}
@@ -333,7 +340,8 @@ func (s *Store) migrate() error {
 		pipeline_actor TEXT NOT NULL DEFAULT '',
 		sent_method TEXT DEFAULT 'smtp',
 		stage TEXT NOT NULL DEFAULT 'remove',
-		listing_url TEXT NOT NULL DEFAULT ''
+		listing_url TEXT NOT NULL DEFAULT '',
+		minimal_profile INTEGER NOT NULL DEFAULT 0
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_broker_id ON removal_requests(broker_id);
@@ -434,8 +442,8 @@ func (s *Store) Add(record *Record) error {
 	}
 
 	query := `
-	INSERT INTO removal_requests (profile_id, broker_id, broker_name, email, template, status, message_id, error, sent_at, created_at, sent_method, stage, pipeline_status, listing_url)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), 'email_sent'), ?)
+	INSERT INTO removal_requests (profile_id, broker_id, broker_name, email, template, status, message_id, error, sent_at, created_at, sent_method, stage, pipeline_status, listing_url, minimal_profile)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), 'email_sent'), ?, ?)
 	`
 
 	result, err := s.db.Exec(query,
@@ -453,6 +461,7 @@ func (s *Store) Add(record *Record) error {
 		string(record.Stage),
 		pipelineStatus,
 		record.ListingURL,
+		record.MinimalProfile,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert record: %w", err)
@@ -495,7 +504,7 @@ func (s *Store) GetRecentRequests(profileID string, limit int) ([]Record, error)
 func (s *Store) GetAllRequests(profileID string) ([]Record, error) {
 	query := `
 	SELECT id, profile_id, broker_id, broker_name, email, template, status,
-	       message_id, error, sent_at, created_at, pipeline_status, sent_method, pipeline_actor, stage, listing_url
+	       message_id, error, sent_at, created_at, pipeline_status, sent_method, pipeline_actor, stage, listing_url, minimal_profile
 	FROM removal_requests WHERE profile_id = ? ORDER BY sent_at ASC, id ASC`
 
 	rows, err := s.db.Query(query, normalizeProfileID(profileID))
@@ -510,7 +519,7 @@ func (s *Store) GetAllRequests(profileID string) ([]Record, error) {
 		var sentAt, createdAt sql.NullTime
 		var messageID, errStr, pipelineStatus, sentMethod, pipelineActor, stage, listingURL sql.NullString
 		if err := rows.Scan(&r.ID, &r.ProfileID, &r.BrokerID, &r.BrokerName, &r.Email,
-			&r.Template, &r.Status, &messageID, &errStr, &sentAt, &createdAt, &pipelineStatus, &sentMethod, &pipelineActor, &stage, &listingURL); err != nil {
+			&r.Template, &r.Status, &messageID, &errStr, &sentAt, &createdAt, &pipelineStatus, &sentMethod, &pipelineActor, &stage, &listingURL, &r.MinimalProfile); err != nil {
 			return nil, fmt.Errorf("failed to scan request: %w", err)
 		}
 		r.Stage = stageOrDefault(stage)

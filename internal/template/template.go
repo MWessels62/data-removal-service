@@ -204,6 +204,25 @@ func (e *Engine) RenderCheck(templateName string, profile config.Profile, b brok
 	return e.Render(templateName, profile.Minimal(), b)
 }
 
+// RenderCheckReminder is the one reminder for a check that went unanswered:
+// the same letter, with the minimal profile, marked as a reminder of the one
+// sent on firstSent.
+func (e *Engine) RenderCheckReminder(templateName string, profile config.Profile, b broker.Broker, firstSent time.Time) (*Email, error) {
+	mail, err := e.RenderCheck(templateName, profile, b)
+	if err != nil {
+		return nil, err
+	}
+	mail.Subject = "Reminder: " + mail.Subject
+	mail.Body = fmt.Sprintf("I sent you the request below on %s and have not had a reply. Please answer it.\n\n", firstSent.Format("2 January 2006")) + mail.Body
+	return mail, nil
+}
+
+// RenderMinimal renders a removal request with your name and email only
+// (options.unverifiable_brokers: minimal).
+func (e *Engine) RenderMinimal(templateName string, profile config.Profile, b broker.Broker) (*Email, error) {
+	return e.Render(templateName, profile.Minimal(), b)
+}
+
 // Render generates an email from a template
 func (e *Engine) Render(templateName string, profile config.Profile, b broker.Broker) (*Email, error) {
 	e.mu.RLock()

@@ -79,8 +79,10 @@ func (s *Server) handleCheckPage(w http.ResponseWriter, r *http.Request) {
 	if s.historyStore != nil {
 		statuses, _ = s.historyStore.GetBrokerStatusesForStage(active.ID, history.StageCheck)
 	}
+	due := s.dueChecks(cfg, active.ID)
 	for _, b := range s.checkCandidates(cfg, active, splitBrokerIDs(v.Extra), v.Region) {
 		tmpl := emailtmpl.CheckTemplateFor(b)
+		var opts email.RequestOptions
 		row := checkRow{ID: b.ID, Name: b.Name, To: b.Email, Kind: checkKind(tmpl), OptOutURL: b.OptOutURL, Status: "Not checked yet"}
 		if st, ok := statuses[b.ID]; ok {
 			row.LastSent = st.LastSent
@@ -91,16 +93,25 @@ func (s *Server) handleCheckPage(w http.ResponseWriter, r *http.Request) {
 				row.Status = "Last check failed to send"
 			}
 		}
+		d := due[b.ID]
+		switch d.Kind {
+		case history.DueReminder:
+			row.Status = "Reminder due: no reply to the check sent " + d.Since.Format("2 Jan 2006")
+			opts.ReminderOf = d.Since
+		case history.DueRecheck:
+			row.Status = "Re-check due: last answer " + d.Since.Format("2 Jan 2006")
+		}
 		if strings.TrimSpace(b.Email) == "" {
 			row.NoEmail = true
 			row.Status = "No email on file: a check needs one"
 		} else {
-			// Previews use the same render as the send: minimal profile.
-			if mail, err := s.tmplEngine.RenderCheck(tmpl, active.Profile, b); err == nil {
+			// Previews use the same render as the send: minimal profile, and
+			// the reminder wording when a reminder is due.
+			if mail, err := email.RenderRequest(s.tmplEngine, history.StageCheck, tmpl, active.Profile, b, opts); err == nil {
 				row.Subject, row.Body = mail.Subject, mail.Body
 			}
 			_, sent := statuses[b.ID]
-			row.Selected = !sent || statuses[b.ID].Status != history.StatusSent
+			row.Selected = !sent || statuses[b.ID].Status != history.StatusSent || d.Kind == history.DueReminder || d.Kind == history.DueRecheck
 			v.Selectable++
 		}
 		v.Rows = append(v.Rows, row)

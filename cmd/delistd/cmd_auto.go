@@ -35,6 +35,15 @@ func autoCmd() *cobra.Command {
 (resend cooldown and daily_send_limit apply, as with 'delistd send'), then
 scan each configured inbox for replies.
 
+With options.flow: check_first a cycle follows the check step instead:
+  1. checks that are due ('delistd send --stage check'): a first check to
+     brokers scoped to your country, one reminder for a check unanswered
+     past check_silence_days, and re-checks after options.recheck_days;
+  2. removal requests only as options.unverifiable_brokers allows (hold, the
+     default, sends none);
+  3. removal requests to brokers that are Ready for removal only with
+     options.auto_advance: true. Otherwise they wait for 'delistd advance'.
+
 'delistd schedule install' has the OS run 'delistd auto --once' every 6 hours.
 Where that isn't available (Windows, containers) or wanted, run 'delistd auto'
 in the foreground and it loops every --every until stopped.
@@ -150,14 +159,18 @@ func autoCycle(cfgPath string, start time.Time) error {
 	} else {
 		// runSend reads the --profile global; point it at each profile in
 		// turn and put it back afterwards.
-		saved := profileFlag
+		saved, savedStage := profileFlag, sendStage
 		for _, p := range cfg.GetProfiles() {
 			profileFlag = p.ID
+			if cfg.Options.CheckFirst() {
+				errs = append(errs, autoCheckFirst(cfg, p.ID)...)
+				continue
+			}
 			if err := runSend(); err != nil {
 				errs = append(errs, fmt.Errorf("send (%s): %w", p.ID, err))
 			}
 		}
-		profileFlag = saved
+		profileFlag, sendStage = saved, savedStage
 	}
 
 	if len(cfg.ConfiguredInboxes()) > 0 {
@@ -166,6 +179,47 @@ func autoCycle(cfgPath string, start time.Time) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// autoCheckFirst is one profile's sends under flow: check_first: due checks,
+// then removal requests as unverifiable_brokers allows, then the Ready for
+// removal brokers only with auto_advance. profileFlag is already set.
+func autoCheckFirst(cfg *config.Config, profileID string) []error {
+	var errs []error
+	fmt.Println("── Step 1 · Check")
+	sendStage = "check"
+	if err := runSend(); err != nil {
+		errs = append(errs, fmt.Errorf("check (%s): %w", profileID, err))
+	}
+	fmt.Println("── Step 2 · Removal")
+	sendStage = "remove"
+	if err := runSend(); err != nil {
+		errs = append(errs, fmt.Errorf("send (%s): %w", profileID, err))
+	}
+	if !cfg.Options.AutoAdvance {
+		return errs
+	}
+	store, err := openHistoryStore(history.DBPathFor(resolveConfigPath()))
+	if err != nil {
+		return append(errs, fmt.Errorf("advance (%s): %w", profileID, err))
+	}
+	ready, err := store.ReadyForRemoval(profileID)
+	_ = store.Close()
+	if err != nil {
+		return append(errs, fmt.Errorf("advance (%s): %w", profileID, err))
+	}
+	if len(ready) == 0 {
+		return errs
+	}
+	ids := make([]string, 0, len(ready))
+	for _, r := range ready {
+		ids = append(ids, r.BrokerID)
+	}
+	fmt.Printf("── options.auto_advance is on: sending removal requests to %d broker(s) that are Ready for removal\n", len(ids))
+	if err := advanceSend(ids, false); err != nil {
+		errs = append(errs, fmt.Errorf("advance (%s): %w", profileID, err))
+	}
+	return errs
 }
 
 // sentSince counts sends across all profiles since start, for the state file.
