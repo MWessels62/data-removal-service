@@ -2,7 +2,7 @@
 <div class="space-y-6 fade-in-up">
     <div>
         <h1 class="font-display text-2xl font-bold text-primary">Send removal requests</h1>
-        <p class="text-secondary mt-1">These brokers answered your check: they say they hold data about you. A removal request is the full letter{{if .Advance.Extra}}: besides your name and email it gives them {{range $i, $e := .Advance.Extra}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}. Nothing goes out until you send it here.</p>
+        <p class="text-secondary mt-1">These brokers answered your check saying they hold data about you, or your own search of their site found a listing. A removal request is the full letter{{if .Advance.Extra}}: besides your name and email it gives them {{range $i, $e := .Advance.Extra}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}. Nothing goes out until you send it here.</p>
     </div>
 
     {{with .Advance.Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
@@ -11,11 +11,26 @@
     {{if .Advance.Manual}}<div class="alert alert-info">Manual send mode is on: copy each letter into your mail client, send it, then press <strong>Mark sent</strong>.</div>{{end}}
 
     {{if not .Advance.Rows}}
-    <div class="card p-6"><p class="text-secondary">No broker is Ready for removal. A broker gets here when its reply to a check says it holds data about you.</p></div>
+    <div class="card p-6"><p class="text-secondary">No broker is Ready for removal. A broker gets here when its reply to a check says it holds data about you, or when you record that a site search found you.</p></div>
     {{else}}
     <form action="/api/advance" method="POST" class="space-y-3">
         {{.CSRFField}}
         {{range .Advance.Rows}}
+        {{if .FormOnly}}
+        <article class="card p-4">
+            <div class="flex items-start gap-3">
+                <div class="flex-1 min-w-0">
+                    <span class="font-semibold text-primary">{{.Name}}</span>
+                    <span class="chip chip-warning">Ready for removal</span>
+                    <p class="text-sm text-secondary mt-1">No email on file: it removes listings through its web form{{if .OptOutURL}}, <a href="{{.OptOutURL}}" class="underline" target="_blank" rel="noopener noreferrer">{{.OptOutURL}}</a>{{end}}. Fill it in yourself, then press <strong>Mark sent</strong>.</p>
+                    {{if .Listing}}<p class="text-xs text-muted mt-1 break-all">Your listing: <a href="{{.Listing}}" class="underline" target="_blank" rel="noopener noreferrer">{{.Listing}}</a></p>{{end}}
+                </div>
+                <div id="advance-mark-{{.ID}}">
+                    <button type="button" class="btn btn-secondary" hx-post="/api/brokers/{{.ID}}/mark-sent" hx-target="#advance-mark-{{.ID}}" hx-swap="innerHTML">Mark sent</button>
+                </div>
+            </div>
+        </article>
+        {{else}}
         <article class="card p-4">
             <div class="flex items-start gap-3">
                 <input type="checkbox" name="broker_id" value="{{.ID}}" id="advance-{{.ID}}" aria-label="Send a removal request to {{.Name}}" checked {{if $.Advance.Manual}}disabled{{end}}>
@@ -23,6 +38,7 @@
                     <label for="advance-{{.ID}}" class="font-semibold text-primary">{{.Name}}</label>
                     <span class="chip chip-warning">Ready for removal</span>
                     <p class="text-sm text-secondary mt-1">To: {{.To}}</p>
+                    {{if .Listing}}<p class="text-xs text-muted mt-1 break-all">Your search found: <a href="{{.Listing}}" class="underline" target="_blank" rel="noopener noreferrer">{{.Listing}}</a></p>{{end}}
                     {{if .Body}}
                     <details class="mt-2">
                         <summary class="text-sm text-accent">Read the removal letter</summary>
@@ -39,6 +55,7 @@
                 {{end}}
             </div>
         </article>
+        {{end}}
         {{end}}
         {{if and (not .Advance.Manual) .Advance.EmailConfigured (not .Advance.DryRun)}}
         <div class="flex items-center gap-3">

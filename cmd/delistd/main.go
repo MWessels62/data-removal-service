@@ -112,6 +112,7 @@ send through any SMTP provider (Gmail, Proton Mail Bridge, Fastmail, ...).`,
 	rootCmd.AddCommand(exportCmd())
 	rootCmd.AddCommand(draftCmd())
 	rootCmd.AddCommand(markSentCmd())
+	rootCmd.AddCommand(markCheckedCmd())
 	rootCmd.AddCommand(updateBrokersCmd())
 	rootCmd.AddCommand(validateBrokersCmd())
 	rootCmd.AddCommand(guidesCmd())

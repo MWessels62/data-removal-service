@@ -102,8 +102,11 @@ type Record struct {
 	CreatedAt      time.Time
 	PipelineStatus PipelineStatus // Current stage in pipeline
 	PipelineActor  string         // "human", "mcp:<client>", or empty for automated updates
-	SentMethod     string         // "smtp" (Delistd sent it) or "manual" (user did)
+	SentMethod     string         // "smtp" (Delistd sent it), "manual" (user did), or "search" (a site search the user recorded)
 	Stage          Stage          // StageRemove (the default) or StageCheck
+	// ListingURL is the page a site search found you on (sent_method "search",
+	// result found). Empty for everything else.
+	ListingURL string
 }
 
 // BrokerResponse stores a classified response from a broker
@@ -280,6 +283,10 @@ func (s *Store) migrate() error {
 	if err := addColumnIfMissing(s.db, `ALTER TABLE removal_requests ADD COLUMN stage TEXT NOT NULL DEFAULT 'remove'`); err != nil {
 		return err
 	}
+	// listing_url: where a site search found you. Only search rows set it.
+	if err := addColumnIfMissing(s.db, `ALTER TABLE removal_requests ADD COLUMN listing_url TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	if err := addColumnIfMissing(s.db, `ALTER TABLE pending_tasks ADD COLUMN actor TEXT NOT NULL DEFAULT 'human'`); err != nil {
 		return err
 	}
@@ -325,7 +332,8 @@ func (s *Store) migrate() error {
 		pipeline_status TEXT DEFAULT 'email_sent',
 		pipeline_actor TEXT NOT NULL DEFAULT '',
 		sent_method TEXT DEFAULT 'smtp',
-		stage TEXT NOT NULL DEFAULT 'remove'
+		stage TEXT NOT NULL DEFAULT 'remove',
+		listing_url TEXT NOT NULL DEFAULT ''
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_broker_id ON removal_requests(broker_id);
@@ -426,8 +434,8 @@ func (s *Store) Add(record *Record) error {
 	}
 
 	query := `
-	INSERT INTO removal_requests (profile_id, broker_id, broker_name, email, template, status, message_id, error, sent_at, created_at, sent_method, stage, pipeline_status)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), 'email_sent'))
+	INSERT INTO removal_requests (profile_id, broker_id, broker_name, email, template, status, message_id, error, sent_at, created_at, sent_method, stage, pipeline_status, listing_url)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), 'email_sent'), ?)
 	`
 
 	result, err := s.db.Exec(query,
@@ -444,6 +452,7 @@ func (s *Store) Add(record *Record) error {
 		record.SentMethod,
 		string(record.Stage),
 		pipelineStatus,
+		record.ListingURL,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert record: %w", err)
@@ -486,7 +495,7 @@ func (s *Store) GetRecentRequests(profileID string, limit int) ([]Record, error)
 func (s *Store) GetAllRequests(profileID string) ([]Record, error) {
 	query := `
 	SELECT id, profile_id, broker_id, broker_name, email, template, status,
-	       message_id, error, sent_at, created_at, pipeline_status, sent_method, pipeline_actor, stage
+	       message_id, error, sent_at, created_at, pipeline_status, sent_method, pipeline_actor, stage, listing_url
 	FROM removal_requests WHERE profile_id = ? ORDER BY sent_at ASC, id ASC`
 
 	rows, err := s.db.Query(query, normalizeProfileID(profileID))
@@ -499,9 +508,9 @@ func (s *Store) GetAllRequests(profileID string) ([]Record, error) {
 	for rows.Next() {
 		var r Record
 		var sentAt, createdAt sql.NullTime
-		var messageID, errStr, pipelineStatus, sentMethod, pipelineActor, stage sql.NullString
+		var messageID, errStr, pipelineStatus, sentMethod, pipelineActor, stage, listingURL sql.NullString
 		if err := rows.Scan(&r.ID, &r.ProfileID, &r.BrokerID, &r.BrokerName, &r.Email,
-			&r.Template, &r.Status, &messageID, &errStr, &sentAt, &createdAt, &pipelineStatus, &sentMethod, &pipelineActor, &stage); err != nil {
+			&r.Template, &r.Status, &messageID, &errStr, &sentAt, &createdAt, &pipelineStatus, &sentMethod, &pipelineActor, &stage, &listingURL); err != nil {
 			return nil, fmt.Errorf("failed to scan request: %w", err)
 		}
 		r.Stage = stageOrDefault(stage)
@@ -512,6 +521,7 @@ func (s *Store) GetAllRequests(profileID string) ([]Record, error) {
 		r.PipelineStatus = PipelineStatus(pipelineStatus.String)
 		r.PipelineActor = pipelineActor.String
 		r.SentMethod = sentMethod.String
+		r.ListingURL = listingURL.String
 		records = append(records, r)
 	}
 	return records, rows.Err()
@@ -555,8 +565,9 @@ func (s *Store) Close() error { return s.db.Close() }
 func (s *Store) CountSentSince(profileID string, since time.Time) (int, error) {
 	var count int
 	err := s.db.QueryRow(
-		`SELECT COUNT(*) FROM removal_requests WHERE profile_id = ? AND status = ? AND sent_at >= ?`,
-		normalizeProfileID(profileID), string(StatusSent), since,
+		// A recorded site search sends no mail, so it doesn't use up the cap.
+		`SELECT COUNT(*) FROM removal_requests WHERE profile_id = ? AND status = ? AND sent_at >= ? AND COALESCE(sent_method, '') != ?`,
+		normalizeProfileID(profileID), string(StatusSent), since, SentMethodSearch,
 	).Scan(&count)
 	if err != nil {
 		return 0, fmt.Errorf("failed to count recent sends: %w", err)

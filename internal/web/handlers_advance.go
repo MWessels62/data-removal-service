@@ -13,6 +13,10 @@ import (
 // advanceRow is one Ready-for-removal broker, with the full letter it would get.
 type advanceRow struct {
 	ID, Name, To, Subject, Body string
+	// FormOnly is a broker with no email on file (a people-search site your
+	// own search found): it gets its web form and Mark sent, not a checkbox.
+	FormOnly           bool
+	OptOutURL, Listing string
 }
 
 // advancePageView is the web side of `delistd advance`.
@@ -40,9 +44,14 @@ func (s *Server) handleAdvancePage(w http.ResponseWriter, r *http.Request) {
 	if s.historyStore != nil {
 		ready, _ := s.historyStore.ReadyForRemoval(active.ID)
 		for _, rec := range ready {
-			row := advanceRow{ID: rec.BrokerID, Name: rec.BrokerName, To: rec.Email}
+			row := advanceRow{ID: rec.BrokerID, Name: rec.BrokerName, To: rec.Email, Listing: rec.ListingURL}
 			if b := s.brokers().FindByID(rec.BrokerID); b != nil {
-				row.To = b.Email
+				row.To, row.OptOutURL = b.Email, b.OptOutURL
+				if strings.TrimSpace(b.Email) == "" {
+					row.FormOnly = true
+					v.Rows = append(v.Rows, row)
+					continue
+				}
 				if mail, err := s.tmplEngine.Render(cfg.Options.Template, active.Profile, *b); err == nil {
 					row.Subject, row.Body = mail.Subject, mail.Body
 				}

@@ -346,6 +346,18 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 				snippet = "It wants proof of identity, a form or a portal before it answers. Read its reply under Responses and decide."
 				link, action = "/brokers?search="+url.QueryEscape(r.BrokerName), "View broker"
 			}
+			if result, ok := history.SearchResultFor(r); ok {
+				switch {
+				case result == history.SearchBlocked:
+					snippet = "Your search of its site was blocked (a bot check, CAPTCHA, login or paywall). Search again later, or decide whether to send its removal request anyway."
+					link, action = "/pipeline/search#site-"+r.BrokerID, "Search again"
+				case strings.TrimSpace(r.Email) == "":
+					snippet = "Your search found it lists you. It removes listings through its web form only: use your listing link there, then mark it sent."
+					link, action = "/pipeline/search#site-"+r.BrokerID, "Open its form"
+				default:
+					snippet = "Your search found it lists you. Review its removal letter and send it."
+				}
+			}
 			v.Items = append(v.Items, pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: string(r.PipelineStatus), Label: pipelineLabel(string(r.PipelineStatus)), Subject: r.Email, Snippet: snippet, URL: link, Action: action, At: r.SentAt, ID: r.ID, Step: stepLabel(r.Stage)})
 		}
 		sort.SliceStable(v.Items, func(i, j int) bool {

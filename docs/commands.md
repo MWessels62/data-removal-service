@@ -20,6 +20,7 @@ go test ./...
 ./delistd passphrase set|clear       # optional extra gate on the stored mail passwords (see README, Security Notes)
 ./delistd send --manual                 # walk the list, mark each one as you send it yourself
 ./delistd send --stage check            # Step 1: ask the brokers scoped to your country whether they hold anything (name and email only)
+./delistd mark-checked [<id> --found <link> | --not-found | --blocked]  # Step 1 for people-search sites: record your own search of the site
 ./delistd advance                       # Step 2 for the brokers that said yes: review, then send their removal requests
 ./delistd add-broker
 ./delistd mark-bounced <broker-id>...   # correct the record when an email actually bounced
@@ -86,8 +87,8 @@ Each step is its own row in `removal_requests` (`stage` is `check` or `remove`; 
 
 | Status | Pipeline card | Meaning |
 |---|---|---|
-| `check_sent` | Check Sent | Check sent, or site search started |
-| `check_needs_you` | Needs You | The broker wants ID or a form, or a search was blocked or ambiguous |
+| `check_sent` | Check Sent | Check letter sent |
+| `check_needs_you` | Needs You | The broker wants ID or a form, or your search of its site was blocked |
 | `check_holds_data` | Ready for Removal | The broker holds data, or the search found you |
 | `check_not_found` | Not Found | The search found nothing. Not the same as `no_data_held`, which is the broker saying it holds nothing |
 | `check_no_reply` | No Reply | Derived, never stored: a `check_sent` row older than `check_silence_days` |
@@ -121,8 +122,22 @@ A reply is read as an answer to the newest request sent before it arrived, so a 
 
 Brokers at Ready for Removal or Check needs you are listed under Action Required, and `delistd pipeline` prints the Ready for Removal brokers with the `send --broker` command for them. A rescan (`monitor --reclassify`, or Reclassify in the Pipeline) re-reads each reply the same way. The check patterns are deliberately narrow and were written before any real replies were collected; widen them in `internal/inbox/classifier_check.go` from real replies.
 
+### Searching the people-search sites
+
+The `people-search` brokers have a public search page, so for them the check can be a search instead of a letter: you search the site for yourself in your own browser, then record what it showed. Nothing is sent to the site.
+
+- `delistd mark-checked` with no arguments lists the people-search sites, where to search each one, and the last result you recorded.
+- `delistd mark-checked <id> --found <link>` records a listing, with the link to the page that shows you. The link must be on the broker's own site (its `website` or `opt_out_url` host, or a subdomain of one), with no user name or password in it. The broker moves to Ready for Removal.
+- `--not-found` records no listing: the broker shows as Not Found, which is not the same as `no_data_held`. `--blocked` records that a bot check, CAPTCHA, login or paywall stopped you: the broker shows as Check needs you. Never get round the block.
+- `--not-found` and `--blocked` take several brokers at once; `--found` takes one, with its link. Brokers outside `people-search` are refused: send them a check letter instead.
+- In the web UI, **Search sites** on the Pipeline page (and a link on the Run check page) does the same, one form per site.
+
+Each result is a check row of its own (`sent_method` is `search`, and the link is kept in `listing_url`), so an earlier result stays in the history. A search sends no mail, so it doesn't count toward `daily_send_limit`. In `export` it appears as a search, with `site_search`, `search_result` and `listing_url`, and no recipient, legal basis, reconstructed letter or reply deadline; it isn't counted as a request or as contacting the broker.
+
 ### Moving to removal
 
 `delistd advance` lists the brokers that are Ready for Removal, says which details the full removal letter gives them beyond the check (address, phone number, date of birth, other emails: names only, never the values), and sends a removal request to each one you approve. `--yes` approves them all, `--dry-run` shows what would go out, and `--broker` limits it to named ready brokers. The requests go through `send`, so the daily limit, rate limit, manual mode and history apply as usual. In the web UI the same review is **Send removal (N ready)** on the Pipeline page, or **Review and send** on the broker's Action Required item; it shows each full letter before sending. The agent's `get_status` lists the ready brokers as `ready_for_removal`; a removal batch for them is prepared under `broker_ids` and approved as usual.
+
+A people-search site your search found that has no email on file can't be sent a letter: `advance` names it and skips it, and the web page shows its opt-out form and a **Mark sent** button instead of a checkbox. Use your listing link on the form, then record it with `delistd mark-sent <id>`.
 
 Under `flow: check_first` this is the decision removal requests wait for. Once a broker's removal request goes out it leaves Ready for Removal, and the Requests view shows its journey, for example `Check: Ready for removal 3 Dec → Removal: Email sent 11 Dec`.

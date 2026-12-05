@@ -76,6 +76,12 @@ type RequestEvidence struct {
 	Error           string `json:"error,omitempty"`
 	RenderedSubject string `json:"reconstructed_subject,omitempty"`
 	RenderedBody    string `json:"reconstructed_body,omitempty"`
+	// SiteSearch marks a search of the broker's public site that you did and
+	// recorded yourself: nothing was sent. SearchResult is found, not_found or
+	// blocked, and ListingURL the page that listed you (found only).
+	SiteSearch   bool   `json:"site_search,omitempty"`
+	SearchResult string `json:"search_result,omitempty"`
+	ListingURL   string `json:"listing_url,omitempty"`
 }
 
 type ResponseEvidence struct {
@@ -266,6 +272,16 @@ func Build(
 					re.RenderedBody = email.Body
 				}
 			}
+			if result, ok := history.SearchResultFor(req); ok {
+				// A search you did yourself: no letter, no recipient, no reply due.
+				re.Recipient, re.LegalBasis, re.RenderedSubject, re.RenderedBody = "", "", "", ""
+				re.SiteSearch, re.SearchResult, re.ListingURL = true, string(result), req.ListingURL
+				be.Requests = append(be.Requests, re)
+				if req.PipelineStatus != "" {
+					latestPipeline, latestActor = req.PipelineStatus, req.PipelineActor
+				}
+				continue
+			}
 			be.Requests = append(be.Requests, re)
 			if req.PipelineStatus != "" {
 				latestPipeline, latestActor = req.PipelineStatus, req.PipelineActor
@@ -345,10 +361,17 @@ func Build(
 		report.Brokers = append(report.Brokers, be)
 	}
 
+	// A recorded site search contacts nobody, so it isn't a request here, and
+	// a broker you have only searched for isn't counted as contacted.
+	contacted := map[string]bool{}
 	for _, req := range requests {
 		if !since.IsZero() && req.SentAt.Before(since) {
 			continue
 		}
+		if req.SentMethod == history.SentMethodSearch {
+			continue
+		}
+		contacted[req.BrokerID] = true
 		report.Summary.TotalRequests++
 		switch req.Status {
 		case history.StatusSent:
@@ -357,7 +380,7 @@ func Build(
 			report.Summary.Failed++
 		}
 	}
-	report.Summary.BrokersContacted = len(report.Brokers)
+	report.Summary.BrokersContacted = len(contacted)
 	for _, be := range report.Brokers {
 		if len(be.Responses) > 0 {
 			report.Summary.BrokersResponded++
@@ -467,6 +490,14 @@ period and are candidates for a complaint to a supervisory authority
   </dl>
 
   {{range .Requests}}
+  {{if .SiteSearch}}
+  <div class="event">
+    <strong>Searched the broker's public site</strong> {{if nonzero .SentAt}}on {{datetime .SentAt}}{{end}}, recorded by hand:
+    {{if eq .SearchResult "found"}}found a listing{{else if eq .SearchResult "not_found"}}no listing found{{else}}the search was blocked{{end}}.
+    No request was sent.<br>
+    {{if .ListingURL}}<span class="muted">Listing:</span> <code>{{.ListingURL}}</code><br>{{end}}
+  </div>
+  {{else}}
   <div class="event {{.Status}}">
     <strong>{{if eq .Stage "check"}}Check request sent{{else}}Request sent{{end}}{{if .Manual}} by hand{{end}}</strong> {{if nonzero .SentAt}}on {{datetime .SentAt}}{{end}} to {{.Recipient}}
     ({{.Status}}{{if .Manual}}, recorded manually{{end}}{{if .Error}}: {{.Error}}{{end}})<br>
@@ -482,6 +513,7 @@ period and are candidates for a complaint to a supervisory authority
     </details>
     {{end}}
   </div>
+  {{end}}
   {{end}}
 
   {{if .Responses}}

@@ -14,6 +14,7 @@ Everything a person needs should be doable from either surface. This is the stat
 | Hand-send a request | `draft`, `mark-sent` | per-broker email page, Mark sent |
 | Send the check (Step 1: name and email only) | `send --stage check` | Pipeline, Run check |
 | Hand-send a check | `draft --stage check`, `mark-sent --stage check` | Run check (manual mode), Mark sent |
+| Record your own search of a people-search site (Step 1) | `mark-checked` | Pipeline, Search sites |
 | Send removal requests to brokers whose check says they hold data | `advance` | Pipeline, Send removal (N ready); Action Required, Review and send |
 | Mark a bounce | `mark-bounced` | Mark bounced |
 | Add / update brokers | `add-broker`, `update-brokers` | Add broker, Settings, Broker List |

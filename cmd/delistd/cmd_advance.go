@@ -91,7 +91,11 @@ func runAdvance(yes, dry bool, only []string) error {
 	var approved []string
 	reader := bufio.NewReader(os.Stdin)
 	for i, r := range ready {
-		fmt.Printf("[%d/%d] %s (%s) → %s\n", i+1, len(ready), r.BrokerName, r.BrokerID, r.Email)
+		to := r.Email
+		if to == "" {
+			to = "no email on file: it will be skipped, use its web form and `delistd mark-sent " + r.BrokerID + "`"
+		}
+		fmt.Printf("[%d/%d] %s (%s) → %s\n", i+1, len(ready), r.BrokerName, r.BrokerID, to)
 		if yes || dry {
 			approved = append(approved, r.BrokerID)
 			continue

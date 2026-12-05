@@ -9,6 +9,7 @@
         <div class="flex items-center gap-3">
             {{if .Pipeline.ShowCheck}}
             <a href="/pipeline/check" class="btn btn-secondary">Run check</a>
+            <a href="/pipeline/search" class="btn btn-secondary">Search sites</a>
             {{end}}
             {{if gt .Pipeline.ReadyCount 0}}
             <a href="/pipeline/advance" class="btn btn-primary">Send removal ({{.Pipeline.ReadyCount}} ready)</a>

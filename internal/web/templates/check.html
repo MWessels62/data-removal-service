@@ -27,7 +27,8 @@
             </div>
             <button type="submit" class="btn btn-secondary">Update list</button>
         </form>
-        <p class="text-xs text-muted mt-3">By default the list is the brokers that only handle {{if .Check.Country}}{{.Check.Country}}{{else}}your profile's country (your profile has none set){{end}}.</p>
+        <p class="text-xs text-muted mt-3">People-search sites have a public search page, so you can check those yourself instead: <a href="/pipeline/search" class="underline">Search sites</a>.</p>
+        <p class="text-xs text-muted mt-1">By default the list is the brokers that only handle {{if .Check.Country}}{{.Check.Country}}{{else}}your profile's country (your profile has none set){{end}}.</p>
     </section>
 
     {{if not .Check.Rows}}

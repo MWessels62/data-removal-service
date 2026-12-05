@@ -1,0 +1,54 @@
+{{define "content"}}
+<div class="space-y-6 fade-in-up">
+    <div>
+        <h1 class="font-display text-2xl font-bold text-primary">Search the people-search sites</h1>
+        <p class="text-secondary mt-1">These sites have a public search page, so you can check them yourself instead of writing to them. Search each one for your name in your own browser, then record what it showed. A listing moves the site to <strong>Ready for removal</strong>. Nothing is sent to a site from this page.</p>
+        <p class="text-secondary mt-1">They are US sites built mostly from US records, so many will have nothing on you. If a bot check, CAPTCHA, login or paywall stops you, record <strong>Blocked</strong> and leave it there: a blocked search is not the same as no listing.</p>
+    </div>
+
+    {{if not .Search.Rows}}
+    <div class="card p-6"><p class="text-secondary">Your broker list has no people-search sites.</p></div>
+    {{else}}
+    <div class="space-y-3">
+        {{range .Search.Rows}}
+        <article class="card p-4" id="site-{{.ID}}" style="scroll-margin-top: 5rem">
+            {{with .Error}}<div class="alert alert-error mb-3" role="alert">{{.}}</div>{{end}}
+            {{if .Saved}}<div class="alert alert-success mb-3" role="status">Recorded.</div>{{end}}
+            <div class="flex flex-wrap items-center gap-3">
+                <h2 class="font-semibold text-primary">{{.Name}}</h2>
+                {{if eq .Result "found"}}<span class="chip chip-warning">Found {{.At.Format "2 Jan 2006"}}</span>
+                {{else if eq .Result "not_found"}}<span class="chip chip-neutral">Not found {{.At.Format "2 Jan 2006"}}</span>
+                {{else if eq .Result "blocked"}}<span class="chip chip-error">Blocked {{.At.Format "2 Jan 2006"}}</span>
+                {{else}}<span class="chip chip-neutral">Not searched yet</span>{{end}}
+                {{if .Moved}}<span class="chip chip-info">Moved on since</span>{{end}}
+            </div>
+            <p class="text-sm text-secondary mt-1">
+                <a href="{{.SearchURL}}" class="underline" target="_blank" rel="noopener noreferrer">Search {{.Name}}</a>
+                {{if .OptOutURL}} &middot; <a href="{{.OptOutURL}}" class="underline" target="_blank" rel="noopener noreferrer">{{.Name}} opt-out page</a>{{end}}
+                {{if .FormOnly}} &middot; No email on file: a listing is removed through its web form{{end}}
+            </p>
+            {{if .Listing}}<p class="text-xs text-muted mt-1 break-all">Listing: <a href="{{.Listing}}" class="underline" target="_blank" rel="noopener noreferrer">{{.Listing}}</a></p>{{end}}
+            <form action="/api/search/{{.ID}}" method="POST" class="mt-3">
+                {{$.CSRFField}}
+                <fieldset class="flex flex-wrap items-center gap-4">
+                    <legend class="text-xs text-muted">What did the search show?</legend>
+                    <label class="text-sm"><input type="radio" name="result" value="found" required> Found me</label>
+                    <label class="text-sm"><input type="radio" name="result" value="not_found"> Not found</label>
+                    <label class="text-sm"><input type="radio" name="result" value="blocked"> Blocked</label>
+                </fieldset>
+                <div class="flex flex-wrap items-center gap-3 mt-2">
+                    <div class="flex-1 min-w-0">
+                        <label for="listing-{{.ID}}" class="text-xs text-muted">Link to the page that lists you (only for Found me)</label>
+                        <input id="listing-{{.ID}}" name="listing_url" type="url" inputmode="url" maxlength="2048" class="form-input w-full" placeholder="{{.SearchURL}}…">
+                    </div>
+                    <button type="submit" class="btn btn-secondary">Record result</button>
+                </div>
+            </form>
+        </article>
+        {{end}}
+    </div>
+    {{end}}
+</div>
+{{end}}
+
+{{template "layout" .}}

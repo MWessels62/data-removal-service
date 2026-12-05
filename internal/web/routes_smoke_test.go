@@ -87,6 +87,7 @@ func TestGETRoutesRenderWithoutError(t *testing.T) {
 		"/settings",
 		"/settings/profiles/new",
 		"/pipeline",
+		"/pipeline/search",
 		"/tasks",
 		"/brokers/spokeo/email",
 		"/settings/profiles/default/edit",
