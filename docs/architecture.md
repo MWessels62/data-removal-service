@@ -157,3 +157,9 @@ above the `<link>` in `layout.html`).
 4. For each broker, render email template with profile + broker data
 5. Send via SMTP, never-sent brokers first and then oldest last send (`history.SortBySendPriority`), capped at `options.daily_send_limit` per rolling 24h window (`send` and the web UI's job sender both read this same config value - keep them in sync, see [code-patterns.md](code-patterns.md#known-quirks) for the history)
 6. Record result in SQLite history, tagged with the active profile's ID; `send` skips brokers already successfully emailed in the last 25 days (per profile) so re-running is always safe
+
+With `options.flow: check_first` a broker's requests come in two steps, each its own `removal_requests` row (`stage` is `check` or `remove`):
+- **Check:** a letter rendered from `config.Profile.Minimal()` (`send --stage check`), or a site search you record (`mark-checked`, `sent_method` `search`).
+- **Removal:** the existing flow, sent only for brokers you approve (`advance`).
+
+A reply moves the row of the request sent just before it (`history.Store.StageForReply`). Follow-ups (one reminder, re-checks, searching again) are derived from the history each time by `history.DueChecks` and never stored. `auto` runs the check step instead of a plain `send` under this flow. See [commands.md](commands.md#pipeline-steps).

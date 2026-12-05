@@ -184,6 +184,8 @@ Your provider isn't listed or doesn't work? [Open a mail provider issue](https:/
 
 **Automating it:** `delistd schedule install` has your OS run Delistd every 6 hours. Each run sends to whichever brokers are due (each broker is re-sent 25 days after its last request, within the daily cap) and checks your inbox for replies. Everything stays on your machine; `delistd schedule status` shows the last run, `delistd schedule remove` undoes it. The web UI's **Settings → Automation** card does all of this with buttons, including a "run while this app is open" option for systems without launchd/systemd; on the CLI, `delistd auto` loops in the foreground instead. A schedule you set up before the rename ran the old `eraser` command; from 2.4 Delistd moves it to `delistd` on its own the next time it runs, so there is nothing to redo.
 
+**Check first (optional):** with `options.flow: check_first`, brokers go through a check before any removal request. A broker gets a short letter asking only whether it holds anything about you, with your name and email and nothing else. For a people-search site, you search the site yourself and record what it showed. Only brokers that say yes, or that list you, move on to the full removal letter, and only once you approve it (`delistd advance`). Unanswered checks get one reminder, and old answers are checked again later. Scheduled runs follow the same steps. See [Pipeline steps](docs/commands.md#pipeline-steps).
+
 ### Prefer not to give any tool your email password?
 
 Choose **"Skip — I'll send the emails myself"** in the setup wizard (or `options.send_mode: manual` in the config, or pick option 2 in `delistd init`). Then Delistd never sends anything and needs no credentials:
@@ -273,6 +275,9 @@ On Windows, build it as `delistd.exe` instead (`go build -o delistd.exe ./cmd/de
 | `delistd schedule install` | Run sends + inbox checks automatically every 6 hours (launchd on macOS, systemd on Linux) |
 | `delistd auto` | Same cycle in the foreground, looping every 6 hours (Windows, containers) |
 | `delistd pipeline` | Show pipeline status — which brokers need manual follow-up |
+| `delistd send --stage check` | Send the check (name and email only) to the brokers scoped to your country, plus due reminders and re-checks |
+| `delistd mark-checked` | Record your own search of a people-search site: `--found <link>`, `--not-found` or `--blocked` |
+| `delistd advance` | Send removal requests to the brokers whose check says they hold data, after you approve each one |
 | `delistd export` | Write an evidence report (HTML/JSON) of every request and reply — for a DPA/noyb complaint |
 | `delistd confirm` | Click confirmation links found in broker emails |
 | `delistd fill` | Fill opt-out forms via browser automation |

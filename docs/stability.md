@@ -17,7 +17,7 @@ This page defines what counts as "a working setup".
   - A flag that's retired keeps working, with a deprecation warning, until the next major version. (`monitor --once`, retired in 1.x, was removed in 2.0; `auto --once` is a different, current flag.)
 - **`history.db`**: upgrades migrate automatically on first run with no manual step. Downgrading to an older version after an upgrade isn't supported.
 - **`brokers.yaml` format** (`id`, `name`, `email`, `website`, `opt_out_url`, `region`, `category`, `notes`, and the optional `countries`): `update-brokers` on any 2.x release fetches the current list from `main`, so the format may only gain optional fields. Your own `options.broker_file` lists stay valid.
-- **`delistd export --format json`** field names: fields may be added, never renamed or removed. Tools that process the evidence report can rely on them. 1.3 added `pipeline_set_by` and the `no_data_held` response and pipeline value; consumers should ignore values they don't know.
+- **`delistd export --format json`** field names: fields may be added, never renamed or removed. Tools that process the evidence report can rely on them. 1.3 added `pipeline_set_by` and the `no_data_held` response and pipeline value; consumers should ignore values they don't know. The check step adds request fields (`stage`, `site_search`, `search_result`, `listing_url`, `minimal_profile`, `check_reminder`), broker fields (`check_deadline_date`, `check_past_deadline`), the summary field `check_past_deadline_no_reply`, the `holds_data` and `identity_required` response values, and the `check_*` pipeline values.
 
 ## Not covered: may change in any release
 
