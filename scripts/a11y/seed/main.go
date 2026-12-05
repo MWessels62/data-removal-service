@@ -31,6 +31,7 @@ email:
 options:
   template: gdpr
   send_mode: manual
+  flow: check_first
 `
 
 func main() {
@@ -68,6 +69,31 @@ func main() {
 		must(s.Add(rec))
 		must(s.UpdatePipelineStatus("default", r.id, r.stage))
 	}
+	// The check step: a letter in each state, a reminder and a re-search due,
+	// and site searches, so the Pipeline groups, Run check, Search sites and
+	// Send removal pages all have something to show.
+	checks := []struct {
+		id      string
+		daysAgo int
+		stage   history.PipelineStatus
+	}{
+		{"nuwber", 2, history.PipelineCheckSent},
+		{"mylife", 5, history.PipelineCheckHoldsData},
+		{"thatsthem", 8, history.PipelineCheckNeedsYou},
+		{"usphonebook", 45, history.PipelineCheckSent}, // No reply, and a reminder is due
+	}
+	for _, c := range checks {
+		must(s.Add(&history.Record{ProfileID: "default", BrokerID: c.id, BrokerName: c.id, Email: "privacy@" + c.id + ".test",
+			Template: "access-generic", Status: history.StatusSent, SentAt: now.AddDate(0, 0, -c.daysAgo), SentMethod: "manual",
+			Stage: history.StageCheck, PipelineStatus: c.stage}))
+	}
+	must(s.Add(history.SearchRecord("default", "truepeoplesearch", "TruePeopleSearch", "", history.SearchFound,
+		"https://www.truepeoplesearch.com/find/person/jane-doe", now.AddDate(0, 0, -3))))
+	must(s.Add(history.SearchRecord("default", "fastpeoplesearch", "FastPeopleSearch", "", history.SearchNotFound, "", now.AddDate(0, 0, -100))))
+	must(s.Add(history.SearchRecord("default", "searchpeoplefree", "SearchPeopleFree", "", history.SearchBlocked, "", now.AddDate(0, 0, -1))))
+	must(s.Add(&history.Record{ProfileID: "default", BrokerID: "acxiom", BrokerName: "acxiom", Email: "privacy@acxiom.test",
+		Template: "gdpr", Status: history.StatusSent, SentAt: now, SentMethod: "manual", MinimalProfile: true}))
+
 	for i, t := range []history.TaskType{history.TaskManualForm, history.TaskCaptcha, history.TaskConfirm, history.TaskReview} {
 		must(s.AddPendingTask(&history.PendingTask{ProfileID: "default", BrokerID: rows[6].id, BrokerName: fmt.Sprintf("Example Data Co %d", i+1),
 			TaskType: t, FormURL: "https://privacy.example-data.test/optout", Status: "pending", ReviewReason: "reply is ambiguous"}))
