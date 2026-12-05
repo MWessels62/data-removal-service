@@ -64,6 +64,13 @@ func sanitizeBroker(b *Broker) {
 		}
 	}
 	b.Sources = kept
+	domains := b.ReplyDomains[:0]
+	for _, d := range b.ReplyDomains {
+		if d = NormalizeDomain(d); domainRe.MatchString(d) && !SharedMailDomain(d) && !slices.Contains(domains, d) {
+			domains = append(domains, d)
+		}
+	}
+	b.ReplyDomains = domains
 }
 
 type Broker struct {
@@ -79,6 +86,10 @@ type Broker struct {
 	// alpha-2, e.g. ["DE"]) - for brokers that only hold data on one market and ask
 	// not to be sent requests from elsewhere. Empty means everyone.
 	Countries []string `yaml:"countries,omitempty"`
+	// ReplyDomains are other sender domains the broker answers from, beyond
+	// its email and website domains (and their subdomains), e.g. a sister
+	// domain its privacy notice uses. Reply matching only.
+	ReplyDomains []string `yaml:"reply_domains,omitempty"`
 
 	// Optional research, shown on the site's guide page. Only facts the broker's own pages
 	// state; Sources are those pages and Researched the date they were read (YYYY-MM-DD).
@@ -181,6 +192,14 @@ func (b Broker) Problems() []string {
 	}
 	if b.Website != "" && !isValidURL(b.Website) {
 		problems = append(problems, fmt.Sprintf("website is not a valid http(s) URL: %q", b.Website))
+	}
+	for _, d := range b.ReplyDomains {
+		switch n := NormalizeDomain(d); {
+		case !domainRe.MatchString(n):
+			problems = append(problems, fmt.Sprintf("reply_domains entry is not a domain name: %q", d))
+		case SharedMailDomain(n):
+			problems = append(problems, fmt.Sprintf("reply_domains entry is a shared mail provider, which would claim everyone's mail: %q", d))
+		}
 	}
 	return problems
 }

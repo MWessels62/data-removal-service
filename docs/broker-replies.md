@@ -8,8 +8,8 @@ change; the ones that do are broker-level facts, recorded in `data/brokers.yaml`
 Replies land in the mailbox you sent from. `delistd monitor` is the automated path:
 it pulls broker-domain mail over IMAP (a sender counts as a broker's when its
 domain is the broker's email or website domain, or a subdomain of one, such as
-`verifications.intelius.com` for `intelius.com`; never a subdomain of a shared mail
-provider such as `gmail.com`), classifies each one (a "no data held" reply that says
+`verifications.intelius.com` for `intelius.com`, or a domain in its `reply_domains`;
+never a subdomain of a shared mail provider such as `gmail.com`), classifies each one (a "no data held" reply that says
 it doesn't cover publicly available information, as people-search sites write, always
 goes to Needs Review: nothing held for your email doesn't mean the public listing is
 gone, so search the site too)
@@ -35,6 +35,7 @@ Classifications match `ResponseType` in `internal/inbox/classifier.go`.
 | "No record / no match for you" from a genuine broker | `no_data_held` (No data held) | none - they're still a real broker, a future re-scrape may list you again |
 | "We are not a data broker" / "B2B only, not in scope" | `rejected` | remove the entry from `data/brokers.yaml`, then check the count floor (below) |
 | "We won't process this by email - use our web form / portal" | `form_required` | set `email: ""`, set/refresh `opt_out_url` to the form they name, add a dated `notes:` line |
+| A reply from a domain that isn't the broker's (not its email or website domain, or a subdomain of one), so the scan didn't match it | - | add the domain to the broker's `reply_domains: [...]` (never a shared provider like gmail.com); `monitor --days N` then picks it up |
 | "We only hold data for country X; stop sending us requests from elsewhere" | - | set `countries: [XX]` (ISO code) and add a dated `notes:` line; remove the entry instead if they ask for removal |
 | Won't act without a government-ID document | - | set `category: requires-id`, add a dated `notes:` line (users exclude this category in bulk) |
 | Confirmation / identity link to click | `confirmation_required` | click it (or run `delistd confirm`) - no data change |

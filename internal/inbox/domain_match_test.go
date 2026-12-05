@@ -34,3 +34,22 @@ func TestBrokerForDomain(t *testing.T) {
 		}
 	}
 }
+
+func TestBrokerForDomainUsesReplyDomains(t *testing.T) {
+	m := NewMonitor(config.InboxConfig{}, []broker.Broker{
+		{ID: "cc", Name: "CC Bureau", Email: "io@ccmain.example", ReplyDomains: []string{"cconline.example"}},
+		{ID: "sneaky", Name: "Sneaky", Email: "a@sneaky.example", ReplyDomains: []string{"gmail.com"}}, // never loaded like this, but guarded anyway
+	})
+	for domain, want := range map[string]string{
+		"ccmain.example":        "cc",
+		"cconline.example":      "cc",
+		"mail.cconline.example": "cc",
+		"gmail.com":             "",
+		"other.example":         "",
+	} {
+		b, _ := brokerForDomain(m.brokers, domain)
+		if b.ID != want {
+			t.Errorf("brokerForDomain(%q) = %q, want %q", domain, b.ID, want)
+		}
+	}
+}

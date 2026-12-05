@@ -60,6 +60,12 @@ func NewMonitor(cfg config.InboxConfig, brokerList []broker.Broker) *Monitor {
 		if domain := b.Domain(); domain != "" {
 			brokerMap[domain] = b
 		}
+		// And by any other domain the broker answers from.
+		for _, d := range b.ReplyDomains {
+			if d = broker.NormalizeDomain(d); d != "" && !broker.SharedMailDomain(d) {
+				brokerMap[d] = b
+			}
+		}
 	}
 
 	return &Monitor{

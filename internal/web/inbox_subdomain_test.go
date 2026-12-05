@@ -40,3 +40,24 @@ func TestInboxScanMatchesBrokerSubdomain(t *testing.T) {
 		t.Errorf("Intelius pipeline = %+v (%v), want no_data_held", latest, err)
 	}
 }
+
+// A reply from a sister domain listed in reply_domains is matched too
+// (CrossCheck's privacy notice uses cconline.co.za beside crosscheckonline.co.za).
+func TestInboxScanMatchesReplyDomains(t *testing.T) {
+	s := withInbox(t, imapServer(t,
+		[3]string{"info.officer@cconline.example", "Your request", "We have no data linked to your email."},
+	))
+	s.brokers().Brokers = append(s.brokers().Brokers,
+		broker.Broker{ID: "cc", Name: "CC Bureau", Email: "info.officer@ccmain.example", Region: "global", ReplyDomains: []string{"cconline.example"}})
+	if err := s.historyStore.Add(&history.Record{ProfileID: "default", BrokerID: "cc", BrokerName: "CC Bureau",
+		Email: "info.officer@ccmain.example", Template: "custom", Status: history.StatusSent, SentAt: time.Now().AddDate(0, 0, -2)}); err != nil {
+		t.Fatal(err)
+	}
+	if body := do(t, s, http.MethodPost, "/api/inbox/scan", true).Body.String(); !strings.Contains(body, "Found 1 broker email") {
+		t.Fatalf("scan: %s", body)
+	}
+	latest, err := s.historyStore.LatestRequests("default")
+	if err != nil || len(latest) != 1 || latest[0].PipelineStatus != history.PipelineNoData {
+		t.Errorf("CC pipeline = %+v (%v), want no_data_held", latest, err)
+	}
+}

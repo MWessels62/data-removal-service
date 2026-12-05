@@ -54,3 +54,23 @@ func TestCheckListingURL(t *testing.T) {
 		t.Errorf("a broker with no site accepted a link: %v", err)
 	}
 }
+
+func TestReplyDomainsAreNormalisedAndChecked(t *testing.T) {
+	db, err := Parse([]byte(`brokers:
+  - id: cc
+    name: CC Bureau
+    email: io@ccmain.example
+    region: global
+    reply_domains: ["CCOnline.Example.", "@ccmail.example", "gmail.com", "not a domain", "https://x.example/", "ccmail.example"]
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(db.Brokers[0].ReplyDomains, ","); got != "cconline.example,ccmail.example" {
+		t.Errorf("loaded reply_domains = %q", got)
+	}
+	problems := strings.Join(Broker{Name: "CC", ReplyDomains: []string{"ok.example", "gmail.com", "x y"}}.Problems(), "; ")
+	if !strings.Contains(problems, `shared mail provider, which would claim everyone's mail: "gmail.com"`) || !strings.Contains(problems, `not a domain name: "x y"`) || strings.Contains(problems, "ok.example") {
+		t.Errorf("problems = %s", problems)
+	}
+}

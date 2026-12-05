@@ -373,9 +373,12 @@ The broker database is at `data/brokers.yaml` and is compiled into the binary, s
   region: us  # us, eu, or global
   countries: [DE]  # optional: only people connected to these countries (ISO codes); omit for everyone
   category: people-search  # people-search, marketing, background-check, financial-b2b, data-intermediary, device-id-only, or requires-id
+  reply_domains: [example-mail.com]  # optional: other domains its replies come from
 ```
 
 `countries` is for brokers that only hold one market's data (a German credit bureau, a Mexican one) and ask not to be sent requests from elsewhere. Delistd skips them for profiles whose `country` is outside the list; an empty or unrecognised country never hides anything. Name a broker with `send --broker <id>` to send regardless, e.g. when you have a past address in that country.
+
+Replies are matched to a broker by the sender's domain: its `email` and `website` domains and their subdomains. `reply_domains` adds other domains a broker answers from, such as a sister domain in its privacy notice. A shared mail provider such as `gmail.com` is refused there, since it would claim everyone's mail.
 
 Or use the interactive command:
 
