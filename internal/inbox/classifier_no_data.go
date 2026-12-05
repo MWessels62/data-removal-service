@@ -26,7 +26,17 @@ var noDataPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)(we\s+)?(have\s+)?no\s+data\s+(linked|associated|related)\s+to\s+(your|this)`),
 	regexp.MustCompile(`(?i)has\s+never\s+existed\s+in\s+our\s+database`),
 	regexp.MustCompile(`(?i)(your\s+)?(email|name|address|information)\s+was\s+not\s+identified`),
+	// "We were unable to find a record associated with this email" (Intelius).
+	// "unable to find" also sends it to review: see uncertainNoDataPattern.
+	regexp.MustCompile(`(?i)(unable\s+to|could\s+not|couldn't|did\s+not)\s+(find|locate)\s+(a|any)\s+records?\s+(associated|linked|matching)\s+(with|to)\s+(this|your|the)\s+(email|e-mail)`),
+	regexp.MustCompile(`(?i)there\s+(was|is)\s+no\s+(personal\s+)?(information|data)\s+to\s+(delete|remove|erase)`),
 }
+
+// publicDataCaveat is a reply saying its answer doesn't cover the public
+// listing (people-search sites: "does not apply to publicly available
+// information that we display"). Nothing held for your email doesn't mean
+// the listing is gone, so such a reply always goes to review.
+var publicDataCaveat = regexp.MustCompile(`(?i)(does|do)\s+not\s+(apply|extend)\s+to\s+(the\s+)?(publicly[\s-]+available|public)\s+(information|data|records)`)
 
 var subjectNoDataPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\bno\s+(matching\s+)?(records?|data)(\s+(held|found|stored))?\b`),
@@ -76,6 +86,7 @@ func noDataVerdict(subject, content string) (matched, review bool) {
 	}
 	// An acknowledgment repeating a no-records subject is not a final answer.
 	review = (!bodyMatch && (anyPattern(pendingPatterns, content) || anyPattern(subjectPendingPatterns, subject))) ||
+		publicDataCaveat.MatchString(content) ||
 		uncertainNoDataPattern.MatchString(content) || uncertainNoDataPattern.MatchString(subject) ||
 		(content == "" && strings.Contains(strings.ToLower(subject), "not found")) ||
 		anyPattern(formRequiredPatterns, content) || anyPattern(confirmationPatterns, content) ||

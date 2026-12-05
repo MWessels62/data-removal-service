@@ -298,7 +298,7 @@ func (m *Monitor) parseMessage(msg *imap.Message, section *imap.BodySectionName)
 
 	// Try to match to a known broker
 	if email.FromDomain != "" {
-		if b, ok := m.brokers[email.FromDomain]; ok {
+		if b, ok := brokerForDomain(m.brokers, email.FromDomain); ok {
 			email.BrokerID = b.ID
 			email.BrokerName = b.Name
 		}

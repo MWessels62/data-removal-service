@@ -28,6 +28,12 @@ func TestNoDataClassification(t *testing.T) {
 		{"verification", "Re: request", "No matching records found. Please verify your identity before we can proceed.", "", ResponseNoData, true},
 		{"mixed refusal", "Re: request", "We hold no personal data concerning you. Your request has been rejected.", "", ResponseNoData, true},
 		{"uncertain subject", "Unable to locate your data", "", "", ResponseNoData, true},
+		// People-search sites answer for the data tied to your email, not the
+		// public listing, so these wait for a person even when they say none.
+		{"email not found, public data excluded", "Your deletion request has been processed",
+			"<p>We were unable to find a record associated with this email so there was no information to delete.</p><p>Please note that a request to delete does not apply to publicly available information that we display on our websites.</p>", "", ResponseNoData, true},
+		{"none held, public data excluded", "Re: request", "We hold no data about you. This does not apply to public records shown on our site.", "", ResponseNoData, true},
+		{"nothing to delete", "Re: request", "We checked our systems and there was no personal information to delete.", "", ResponseNoData, false},
 		{"deletion", "Re: request", "We have deleted your data and no longer hold your information.", "", ResponseSuccess, false},
 		{"refusal", "Request denied", "We cannot process your request.", "", ResponseRejected, false},
 		{"quoted request", "Re: request", "We have received your request.\nOn Monday you wrote:\nNo records found", "", ResponsePending, false},
