@@ -70,22 +70,43 @@ func (f pipelineFilter) URL() string {
 
 type pipelineItem struct {
 	BrokerName, BrokerID, Kind, Label, Subject, Snippet, URL, Action, FormURL string
-	At                                                                        time.Time
-	ID                                                                        int64
-	NeedsReview                                                               bool
+	// Step is "Check" or "Removal" for a request, and empty for anything else.
+	Step        string
+	At          time.Time
+	ID          int64
+	NeedsReview bool
 }
 type pipelineCard struct {
 	Label, URL string
 	Count      int
 	Active     bool
 }
+
+// pipelineCardGroup is a labelled row of cards, used when the check step is shown.
+type pipelineCardGroup struct {
+	Label string
+	Cards []pipelineCard
+}
 type pipelineView struct {
-	Filter                                                                pipelineFilter
+	Filter pipelineFilter
+	// Cards is every card in display order. Groups is the same cards under
+	// their step headings, and is only set when the check step is shown; the
+	// page falls back to the flat Cards row otherwise.
 	Cards                                                                 []pipelineCard
+	Groups                                                                []pipelineCardGroup
+	ShowCheck                                                             bool
+	ReadyCount                                                            int // brokers on the Ready for Removal card
 	Items                                                                 []pipelineItem
 	Total, Start, End, Pages                                              int
 	PreviousURL, NextURL, ActionsURL, ResponsesURL, RequestsURL, ClearURL string
 	Heading, LoadError                                                    string
+}
+
+func stepLabel(stage history.Stage) string {
+	if stage == history.StageCheck {
+		return "Check"
+	}
+	return "Removal"
 }
 
 func pipelineLabel(kind string) string {
@@ -97,6 +118,9 @@ func pipelineLabel(kind string) string {
 		"unknown": "Unknown", "bounced": "Bounced", "manual_form": "Form required", "form": "Form required",
 		"confirmation_required": "Confirmation required", "confirm": "Confirmation required", "confirmation": "Confirmation required",
 		"captcha": "CAPTCHA", "review": "Needs review",
+		"check_sent": "Check sent", "check_needs_you": "Check needs you", "check_holds_data": "Ready for removal",
+		"check_not_found": "Not found", "check_no_reply": "No reply",
+		"holds_data": "Holds data", "identity_required": "Wants ID",
 	}
 	if label, ok := labels[kind]; ok {
 		return label
@@ -137,6 +161,10 @@ func (s *Server) loadPipelineStats(profileID string) (PipelineStats, history.Act
 	if s.historyStore == nil {
 		return stats, actions, fmt.Errorf("database not available")
 	}
+	cfg := s.getConfig()
+	if cfg != nil {
+		s.historyStore.SetCheckSilenceDays(cfg.Options.CheckSilenceDays)
+	}
 	stages, err := s.historyStore.GetPipelineStats(profileID)
 	if err != nil {
 		return stats, actions, err
@@ -152,28 +180,58 @@ func (s *Server) loadPipelineStats(profileID string) (PipelineStats, history.Act
 		AwaitingConfirmation: stages[history.PipelineAwaitingConfirmation], Confirmed: stages[history.PipelineConfirmed],
 		NoData: stages[history.PipelineNoData], Rejected: stages[history.PipelineRejected], Failed: stages[history.PipelineFailed],
 		PendingTasks: actions.Total(), NeedsReview: actions.NeedsReview(),
+		CheckSent: stages[history.PipelineCheckSent], CheckNeedsYou: stages[history.PipelineCheckNeedsYou],
+		CheckHoldsData: stages[history.PipelineCheckHoldsData], CheckNotFound: stages[history.PipelineCheckNotFound],
+		CheckNoReply: stages[history.PipelineCheckNoReply],
 	}
+	stats.ShowCheck = (cfg != nil && cfg.Options.CheckFirst()) ||
+		stats.CheckSent+stats.CheckNeedsYou+stats.CheckHoldsData+stats.CheckNotFound+stats.CheckNoReply > 0
 	return stats, actions, nil
 }
 
 func newPipelineView(f pipelineFilter, stats PipelineStats) pipelineView {
 	v := pipelineView{Filter: f, Heading: "Action Required"}
-	for _, card := range []struct {
-		label, status string
-		count         int
-	}{
-		{"Email Sent", "email_sent", stats.EmailSent}, {"Awaiting Response", "awaiting_response", stats.AwaitingResponse},
-		{"Form Required", "form_required", stats.FormRequired}, {"Awaiting Confirm", "awaiting_confirmation", stats.AwaitingConfirmation},
-		{"Confirmed", "confirmed", stats.Confirmed}, {"No data held", "no_data_held", stats.NoData}, {"Rejected", "rejected", stats.Rejected},
-		{"Pending Tasks", "actions", stats.PendingTasks}, {"Needs Review", "review", stats.NeedsReview},
-	} {
-		cf := pipelineFilter{View: "requests", Status: card.status, Search: f.Search, Page: 1}
-		active := f.View == "requests" && f.Status == card.status
-		if card.status == "actions" || card.status == "review" {
-			cf.View, cf.Status, cf.NeedsReview = "actions", "", card.status == "review"
+	card := func(label, status string, count int) pipelineCard {
+		cf := pipelineFilter{View: "requests", Status: status, Search: f.Search, Page: 1}
+		active := f.View == "requests" && f.Status == status
+		if status == "actions" || status == "review" {
+			cf.View, cf.Status, cf.NeedsReview = "actions", "", status == "review"
 			active = f.View == "actions" && f.NeedsReview == cf.NeedsReview
 		}
-		v.Cards = append(v.Cards, pipelineCard{card.label, cf.URL(), card.count, active})
+		return pipelineCard{label, cf.URL(), count, active}
+	}
+	if stats.ShowCheck {
+		// "Confirmed" (the broker confirmed the removal) is the last card of
+		// the journey, under Outcome beside the other ways it can end.
+		v.ShowCheck = true
+		v.ReadyCount = stats.CheckHoldsData
+		v.Groups = []pipelineCardGroup{
+			{"Step 1 · Check", []pipelineCard{
+				card("Check Sent", "check_sent", stats.CheckSent), card("Needs You", "check_needs_you", stats.CheckNeedsYou),
+				card("Ready for Removal", "check_holds_data", stats.CheckHoldsData), card("No Reply", "check_no_reply", stats.CheckNoReply),
+			}},
+			{"Step 2 · Removal", []pipelineCard{
+				card("Email Sent", "email_sent", stats.EmailSent), card("Awaiting Response", "awaiting_response", stats.AwaitingResponse),
+				card("Form Required", "form_required", stats.FormRequired), card("Awaiting Confirm", "awaiting_confirmation", stats.AwaitingConfirmation),
+			}},
+			{"Outcome", []pipelineCard{
+				card("Confirmed", "confirmed", stats.Confirmed), card("No data held", "no_data_held", stats.NoData),
+				card("Not Found", "check_not_found", stats.CheckNotFound), card("Rejected", "rejected", stats.Rejected),
+			}},
+			{"Tasks", []pipelineCard{
+				card("Pending Tasks", "actions", stats.PendingTasks), card("Needs Review", "review", stats.NeedsReview),
+			}},
+		}
+		for _, g := range v.Groups {
+			v.Cards = append(v.Cards, g.Cards...)
+		}
+	} else {
+		v.Cards = []pipelineCard{
+			card("Email Sent", "email_sent", stats.EmailSent), card("Awaiting Response", "awaiting_response", stats.AwaitingResponse),
+			card("Form Required", "form_required", stats.FormRequired), card("Awaiting Confirm", "awaiting_confirmation", stats.AwaitingConfirmation),
+			card("Confirmed", "confirmed", stats.Confirmed), card("No data held", "no_data_held", stats.NoData), card("Rejected", "rejected", stats.Rejected),
+			card("Pending Tasks", "actions", stats.PendingTasks), card("Needs Review", "review", stats.NeedsReview),
+		}
 	}
 	for _, name := range []string{"actions", "responses", "requests"} {
 		u := (pipelineFilter{View: name, Search: f.Search, Page: 1}).URL()
@@ -235,11 +293,19 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 			if err != nil {
 				return v, err
 			}
+			var journeys map[string]string
+			if v.ShowCheck {
+				all, err := s.historyStore.GetAllRequests(profileID)
+				if err != nil {
+					return v, err
+				}
+				journeys = requestJourneys(all)
+			}
 			for _, r := range requests {
 				if (f.Status != "" && string(r.PipelineStatus) != f.Status) || !matches(r.BrokerName, r.BrokerID, r.Email) {
 					continue
 				}
-				v.Items = append(v.Items, pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: string(r.PipelineStatus), Label: pipelineLabel(string(r.PipelineStatus)), Subject: r.Email, URL: "/brokers?search=" + url.QueryEscape(r.BrokerName), Action: "View broker", At: r.SentAt, ID: r.ID})
+				v.Items = append(v.Items, pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: string(r.PipelineStatus), Label: pipelineLabel(string(r.PipelineStatus)), Subject: r.Email, Snippet: journeys[r.BrokerID], URL: "/brokers?search=" + url.QueryEscape(r.BrokerName), Action: "View broker", At: r.SentAt, ID: r.ID, Step: stepLabel(r.Stage)})
 			}
 		} else {
 			var matching map[int64]bool
@@ -269,6 +335,18 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 				}
 				v.Items = append(v.Items, pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: r.ResponseType, Label: pipelineLabel(r.ResponseType), Subject: r.EmailSubject, URL: fmt.Sprintf("/pipeline/responses/%d", r.ID), Action: "Review response", At: r.ReceivedAt, ID: r.ID, NeedsReview: true})
 			}
+		}
+		for _, r := range actions.Checks {
+			// Action Required only; the Requests view already lists every broker.
+			if f.View == "requests" || f.NeedsReview || !matches(r.BrokerName, r.BrokerID, r.Email) {
+				continue
+			}
+			snippet, link, action := "Its check says it holds data about you. Review its removal letter and send it.", "/pipeline/advance", "Review and send"
+			if r.PipelineStatus == history.PipelineCheckNeedsYou {
+				snippet = "It wants proof of identity, a form or a portal before it answers. Read its reply under Responses and decide."
+				link, action = "/brokers?search="+url.QueryEscape(r.BrokerName), "View broker"
+			}
+			v.Items = append(v.Items, pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: string(r.PipelineStatus), Label: pipelineLabel(string(r.PipelineStatus)), Subject: r.Email, Snippet: snippet, URL: link, Action: action, At: r.SentAt, ID: r.ID, Step: stepLabel(r.Stage)})
 		}
 		sort.SliceStable(v.Items, func(i, j int) bool {
 			a, b := v.Items[i], v.Items[j]
@@ -334,4 +412,37 @@ func (s *Server) handlePipeline(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)
 	}
 	s.renderWithCSRF(w, r, "pipeline.html", map[string]interface{}{"Title": "Pipeline", "Pipeline": v, "InboxConfigured": cfg.InboxForProfile(active).Enabled})
+}
+
+// requestJourneys is the step-by-step line under each request in the Requests
+// view, for brokers that have been through the check: every request in order,
+// e.g. "Check: Ready for removal 3 Dec → Removal: Email sent 11 Dec".
+// all comes oldest first (GetAllRequests).
+func requestJourneys(all []history.Record) map[string]string {
+	steps := map[string][]string{}
+	hasCheck := map[string]bool{}
+	for _, r := range all {
+		if r.Stage == history.StageCheck {
+			hasCheck[r.BrokerID] = true
+		}
+		status := r.PipelineStatus
+		if status == "" {
+			status = history.PipelineEmailSent
+		}
+		when := ""
+		if !r.SentAt.IsZero() {
+			when = " " + r.SentAt.Format("2 Jan")
+		}
+		steps[r.BrokerID] = append(steps[r.BrokerID], stepLabel(r.Stage)+": "+pipelineLabel(string(status))+when)
+	}
+	out := map[string]string{}
+	for id, s := range steps {
+		if hasCheck[id] {
+			if len(s) > 4 {
+				s = append([]string{"…"}, s[len(s)-4:]...)
+			}
+			out[id] = strings.Join(s, " → ")
+		}
+	}
+	return out
 }

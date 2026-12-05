@@ -28,6 +28,7 @@ var (
 	categories       []string
 	excludedIDs      []string
 	statusFilter     string
+	sendStage        string
 )
 
 func sendCmd() *cobra.Command {
@@ -41,7 +42,16 @@ bulk spam to it), each run only sends up to options.daily_send_limit emails
 (default 450) and skips brokers it already emailed successfully in the last
 25 days. Run it again - the same day or tomorrow - to keep working through
 a large broker list; already-sent brokers are automatically skipped, so it's
-safe to just re-run 'delistd send' until it reports nothing left to do.`,
+safe to just re-run 'delistd send' until it reports nothing left to do.
+
+With --stage check it sends the check instead: a letter that only asks whether
+the broker holds anything about you, with your name and email and nothing else
+(POPIA for South African brokers, GDPR for EU brokers, no law named for the
+rest). With no --broker, --region or --category it goes to the brokers scoped
+to your profile's country. A check is sent once; --resend sends another.
+
+With options.flow: check_first, removal requests only go to brokers you name
+with --broker, so a scheduled run never sends them on its own.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runSend()
 		},
@@ -58,6 +68,7 @@ safe to just re-run 'delistd send' until it reports nothing left to do.`,
 	cmd.Flags().StringSliceVar(&categories, "category", nil, "Only send to these categories (comma-separated or repeated)")
 	cmd.Flags().StringSliceVar(&excludedIDs, "exclude", nil, "Skip these broker IDs for this run (comma-separated or repeated)")
 	cmd.Flags().StringVar(&statusFilter, "status", "eligible", "History filter: eligible, never, failed, or all")
+	cmd.Flags().StringVar(&sendStage, "stage", "remove", stageFlagHelp)
 
 	return cmd
 }
@@ -125,6 +136,10 @@ func runSend() error {
 	if err != nil {
 		return err
 	}
+	stage, err := parseStage(sendStage)
+	if err != nil {
+		return err
+	}
 
 	// Override dry-run from command line
 	if dryRun {
@@ -151,11 +166,34 @@ func runSend() error {
 	}
 	excluded := append(append([]string{}, cfg.Options.ExcludedBrokers...), excludedIDs...)
 	brokers := brokerDB.Select(brokerIDs, selectedRegions, categories, excluded, cfg.Options.ExcludedCategories)
-	// Naming brokers with --broker is a deliberate choice (e.g. a past
-	// address in their country), so only the default selection is scoped.
-	if inScope := broker.ForCountry(brokers, activeProfile.Country); len(brokerIDs) == 0 && len(inScope) < len(brokers) {
+	if stage == history.StageCheck && len(brokerIDs) == 0 && len(regions) == 0 && len(categories) == 0 {
+		// A check with nothing named goes to the brokers scoped to the
+		// profile's country, not to the whole list.
+		brokers = checkScoped(brokers, activeProfile.Country)
+		if activeProfile.Country == "" {
+			fmt.Println("🔎 Your profile has no country, so no broker is scoped to it. Name brokers with --broker, or use --region / --category.")
+		} else {
+			fmt.Printf("🔎 Checking the %d broker(s) scoped to %s. Name others with --broker, or widen with --region / --category.\n", len(brokers), country.Display(activeProfile.Country))
+		}
+	} else if inScope := broker.ForCountry(brokers, activeProfile.Country); len(brokerIDs) == 0 && len(inScope) < len(brokers) {
+		// Naming brokers with --broker is a deliberate choice (e.g. a past
+		// address in their country), so only the default selection is scoped.
 		fmt.Printf("Skipping %d broker(s) that only handle other countries than %q.\n", len(brokers)-len(inScope), country.Display(activeProfile.Country))
 		brokers = inScope
+	}
+	if stage == history.StageCheck {
+		// A check is a letter: a broker with only a web form can't get one,
+		// and listing it on every run would hide that the rest are done.
+		withEmail := brokers[:0:0]
+		for _, b := range brokers {
+			if strings.TrimSpace(b.Email) != "" {
+				withEmail = append(withEmail, b)
+			}
+		}
+		if n := len(brokers) - len(withEmail); n > 0 {
+			fmt.Printf("Skipping %d broker(s) with no email address: a check is a letter, so use their web form.\n", n)
+		}
+		brokers = withEmail
 	}
 	if len(brokers) == 0 {
 		fmt.Println("No brokers to process.")
@@ -170,6 +208,18 @@ func runSend() error {
 	}
 	defer func() { _ = store.Close() }()
 
+	// Under the check-first flow a removal request needs a decision: the
+	// broker named with --broker. Nothing else, a scheduled run included,
+	// sends one.
+	if stage == history.StageRemove && cfg.Options.CheckFirst() && len(brokerIDs) == 0 {
+		ready, err := store.ReadyForRemoval(activeProfile.ID)
+		if err != nil {
+			return fmt.Errorf("failed to read the pipeline: %w", err)
+		}
+		checkFirstHold(ready)
+		return nil
+	}
+
 	statusFilter = strings.ToLower(strings.TrimSpace(statusFilter))
 	if statusFilter == "" {
 		statusFilter = "eligible"
@@ -180,14 +230,24 @@ func runSend() error {
 	if resend {
 		statusFilter = "all"
 	}
-	statuses, err := store.GetAllBrokerStatuses(activeProfile.ID)
+	// Each step has its own history: a check doesn't start the removal
+	// cooldown, and a removal request doesn't count as a check.
+	statuses, err := store.GetBrokerStatusesForStage(activeProfile.ID, stage)
 	if err != nil {
 		return fmt.Errorf("failed to check send history: %w", err)
 	}
-	brokers = filterBrokersByStatus(brokers, statuses, statusFilter, time.Now())
+	if stage == history.StageCheck {
+		brokers = filterChecksByStatus(brokers, statuses, statusFilter)
+	} else {
+		brokers = filterBrokersByStatus(brokers, statuses, statusFilter, time.Now())
+	}
 	history.SortBySendPriority(brokers, func(b broker.Broker) time.Time { return statuses[b.ID].LastSent })
 
 	if len(brokers) == 0 {
+		if stage == history.StageCheck && statusFilter == "eligible" {
+			fmt.Println("Nothing to send - every selected broker has already been sent a check. Use --resend to send another.")
+			return nil
+		}
 		fmt.Printf("Nothing to send - no brokers match status %q.\n", statusFilter)
 		return nil
 	}
@@ -195,7 +255,7 @@ func runSend() error {
 	// Manual mode: never touch SMTP. Walk the list, show each email, and
 	// record the ones the user confirms they've sent by hand.
 	if manualMode && !cfg.Options.DryRun {
-		return runSendManual(cfg, activeProfile, brokers, store)
+		return runSendManual(cfg, activeProfile, brokers, store, stage)
 	}
 
 	// Enforce the rolling daily send cap so a large broker list can't blow
@@ -245,7 +305,11 @@ func runSend() error {
 	if len(cfg.GetProfiles()) > 1 {
 		fmt.Printf("👤 Profile: %s (%s)\n", activeProfile.ID, activeProfile.FullName())
 	}
-	fmt.Printf("📤 Processing %d brokers...\n", len(brokers))
+	if stage == history.StageCheck {
+		fmt.Printf("📤 Sending checks to %d brokers (name and email only)...\n", len(brokers))
+	} else {
+		fmt.Printf("📤 Processing %d brokers...\n", len(brokers))
+	}
 	fmt.Println()
 
 	successCount := 0
@@ -269,7 +333,7 @@ func runSend() error {
 		}
 
 		if cfg.Options.DryRun {
-			emailMsg, err := tmplEngine.Render(cfg.Options.Template, activeProfile.Profile, b)
+			emailMsg, err := renderRequest(tmplEngine, stage, cfg.Options.Template, activeProfile.Profile, b)
 			if err != nil {
 				fmt.Printf("  ❌ Failed to render template: %v\n", err)
 				failCount++
@@ -281,7 +345,7 @@ func runSend() error {
 			continue
 		}
 
-		record, err := email.SendRemoval(context.Background(), sender, tmplEngine, cfg.Options.Template, activeProfile, emailCfg.From, b)
+		record, err := email.SendRequest(context.Background(), sender, tmplEngine, stage, requestTemplate(stage, cfg.Options.Template, b), activeProfile, emailCfg.From, b)
 		if err != nil {
 			fmt.Printf("  ❌ %v\n", err)
 			failCount++
@@ -316,9 +380,14 @@ func runSend() error {
 
 	fmt.Println()
 	fmt.Println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-	if cfg.Options.DryRun {
+	switch {
+	case cfg.Options.DryRun && stage == history.StageCheck:
+		fmt.Printf("📊 Dry run complete: %d brokers would receive a check\n", successCount)
+	case cfg.Options.DryRun:
 		fmt.Printf("📊 Dry run complete: %d brokers would receive emails\n", successCount)
-	} else {
+	case stage == history.StageCheck:
+		fmt.Printf("📊 Complete: %d checks sent, %d failed. They show as \"Check sent\" in the Pipeline.\n", successCount, failCount)
+	default:
 		fmt.Printf("📊 Complete: %d sent, %d failed\n", successCount, failCount)
 	}
 
@@ -326,8 +395,9 @@ func runSend() error {
 }
 
 // runSendManual walks the broker list, prints each rendered email, and records
-// the ones the user says they've sent. No SMTP.
-func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, brokers []broker.Broker, store *history.Store) error {
+// the ones the user says they've sent. No SMTP. In the check step it prints
+// the check letter and records the row as a check.
+func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, brokers []broker.Broker, store *history.Store, stage history.Stage) error {
 	tmplEngine, err := template.NewEngine()
 	if err != nil {
 		return fmt.Errorf("failed to initialize templates: %w", err)
@@ -355,6 +425,12 @@ func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, broker
 		fmt.Printf("[%d/%d] %s (%s)\n\n", i+1, len(brokers), b.Name, b.ID)
 
 		if strings.TrimSpace(b.Email) == "" {
+			if stage == history.StageCheck {
+				// A check is a letter; a broker with only a web form can't get one.
+				fmt.Print("No email on file - a check needs an email address. Skipped.\n\n")
+				skipped++
+				continue
+			}
 			if b.OptOutURL != "" {
 				fmt.Printf("No email on file - use the opt-out form instead:\n  %s\n\n", b.OptOutURL)
 			} else {
@@ -365,7 +441,7 @@ func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, broker
 			case strings.HasPrefix(ans, "q"):
 				return finishManual(recorded, skipped)
 			case strings.HasPrefix(ans, "y"):
-				if err := store.Add(manualSentRecord(activeProfile.ID, b, tmplName)); err != nil {
+				if err := store.Add(manualSentRecord(activeProfile.ID, b, tmplName, stage)); err != nil {
 					return fmt.Errorf("failed to record %s: %w", b.ID, err)
 				}
 				recorded++
@@ -375,7 +451,7 @@ func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, broker
 			continue
 		}
 
-		email, err := tmplEngine.Render(tmplName, activeProfile.Profile, b)
+		email, err := renderRequest(tmplEngine, stage, tmplName, activeProfile.Profile, b)
 		if err != nil {
 			fmt.Printf("  ❌ Failed to render: %v\n", err)
 			skipped++
@@ -388,7 +464,7 @@ func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, broker
 		case strings.HasPrefix(ans, "q"):
 			return finishManual(recorded, skipped)
 		case strings.HasPrefix(ans, "s"):
-			if err := store.Add(manualSentRecord(activeProfile.ID, b, tmplName)); err != nil {
+			if err := store.Add(manualSentRecord(activeProfile.ID, b, requestTemplate(stage, tmplName, b), stage)); err != nil {
 				return fmt.Errorf("failed to record %s: %w", b.ID, err)
 			}
 			recorded++

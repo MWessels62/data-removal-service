@@ -16,6 +16,14 @@ var pipelineRank = map[PipelineStatus]int{
 	PipelineNoData:               8,
 	PipelineFailed:               8,
 	PipelineConfirmed:            9,
+
+	// The check step has its own row (see Stage), so these only ever compete
+	// with each other and with no_data_held / rejected on that row; their
+	// numbers never meet a removal row's.
+	PipelineCheckSent:      1,
+	PipelineCheckNeedsYou:  3,
+	PipelineCheckHoldsData: 8,
+	PipelineCheckNotFound:  8,
 }
 
 // rankCase is the SQL form of pipelineRank for the status already stored.
@@ -32,6 +40,16 @@ func (s *Store) UpdatePipelineStatus(profileID, brokerID string, status Pipeline
 	return s.setPipelineStatus(profileID, brokerID, status, true, "")
 }
 
+// UpdatePipelineStatusForStage is UpdatePipelineStatus for the latest row of
+// one step, so a reply to a check moves the check even when a removal request
+// has gone out since.
+func (s *Store) UpdatePipelineStatusForStage(profileID, brokerID string, stage Stage, status PipelineStatus) error {
+	if stage == "" {
+		stage = StageRemove
+	}
+	return s.setPipelineStatusIn(profileID, brokerID, stage, status, true, "")
+}
+
 // UpdatePipelineStatusBy records which agent client moved the stage, so the
 // export can say who did it.
 func (s *Store) UpdatePipelineStatusBy(profileID, brokerID string, status PipelineStatus, actor string) error {
@@ -44,15 +62,25 @@ func (s *Store) OverridePipelineStatus(profileID, brokerID string, status Pipeli
 }
 
 func (s *Store) setPipelineStatus(profileID, brokerID string, status PipelineStatus, forwardOnly bool, actor string) error {
+	return s.setPipelineStatusIn(profileID, brokerID, "", status, forwardOnly, actor)
+}
+
+// setPipelineStatusIn updates the latest row, or the latest row of stage when
+// one is given.
+func (s *Store) setPipelineStatusIn(profileID, brokerID string, stage Stage, status PipelineStatus, forwardOnly bool, actor string) error {
 	profileID = normalizeProfileID(profileID)
-	guard := ""
+	guard, stageCond := "", ""
 	args := []any{status, actor, profileID, brokerID, profileID, brokerID}
+	if stage != "" {
+		stageCond = " AND stage = ?"
+		args = append(args, string(stage))
+	}
 	if forwardOnly {
 		guard = fmt.Sprintf(" AND ? >= (%s)", rankCase)
 		args = append(args, pipelineRank[status])
 	}
 	query := `UPDATE removal_requests SET pipeline_status = ?, pipeline_actor = ? WHERE profile_id = ? AND broker_id = ? AND id = (
-		SELECT id FROM removal_requests WHERE profile_id = ? AND broker_id = ? ORDER BY sent_at DESC LIMIT 1
+		SELECT id FROM removal_requests WHERE profile_id = ? AND broker_id = ?` + stageCond + ` ORDER BY sent_at DESC LIMIT 1
 	)` + guard
 	if _, err := s.db.Exec(query, args...); err != nil {
 		return fmt.Errorf("failed to update pipeline status: %w", err)

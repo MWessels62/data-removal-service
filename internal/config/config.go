@@ -278,6 +278,44 @@ func (p Profile) FullName() string {
 	return p.FirstName + " " + p.MiddleName + " " + p.LastName
 }
 
+// ExtraDisclosed names, without their values, the details a full removal
+// letter gives a broker beyond what a check gave it: what moving a broker from
+// the check to removal discloses.
+func (p Profile) ExtraDisclosed() []string {
+	var out []string
+	if p.Address != "" || p.City != "" || p.State != "" || p.ZipCode != "" {
+		out = append(out, "your address")
+	}
+	if len(p.PreviousAddresses) > 0 {
+		out = append(out, "your previous addresses")
+	}
+	if p.Phone != "" || len(p.AdditionalPhones) > 0 {
+		out = append(out, "your phone number")
+	}
+	if p.DateOfBirth != "" {
+		out = append(out, "your date of birth")
+	}
+	if len(p.AdditionalEmails) > 0 {
+		out = append(out, "your other email addresses")
+	}
+	return out
+}
+
+// Minimal is the profile a check (a request asking a broker whether it holds
+// anything about you) is rendered with: your name, the other names you go by,
+// and the email address the broker should answer. Address, phone, date of
+// birth, other emails and past addresses are left out, so no template, built
+// in or custom, can put them in a check.
+func (p Profile) Minimal() Profile {
+	return Profile{
+		FirstName:    p.FirstName,
+		MiddleName:   p.MiddleName,
+		LastName:     p.LastName,
+		Email:        p.Email,
+		NameVariants: append([]string(nil), p.NameVariants...),
+	}
+}
+
 type EmailConfig struct {
 	From string     `yaml:"from"`
 	SMTP SMTPConfig `yaml:"smtp,omitempty"`
@@ -340,6 +378,52 @@ type Options struct {
 	// ExcludedCategories skips brokers by category (case-insensitive), e.g.
 	// "requires-id" for brokers that demand an ID document.
 	ExcludedCategories []string `yaml:"excluded_categories,omitempty"`
+	// Flow is "" / "remove_all" (every broker gets a removal request, as it
+	// always has) or "check_first" (brokers go through the check step first,
+	// which the Pipeline shows as Step 1). Read it via CheckFirst().
+	Flow string `yaml:"flow,omitempty"`
+	// CheckSilenceDays is how long a check may go unanswered before the
+	// Pipeline shows it as "No reply". 0 = 30.
+	CheckSilenceDays int `yaml:"check_silence_days,omitempty"`
+	// CustomTemplateLaw names the law the "custom" template invokes ("popia",
+	// "gdpr" or "ccpa"), so the evidence report cites the right one. Empty
+	// keeps the generic wording.
+	CustomTemplateLaw string `yaml:"custom_template_law,omitempty"`
+}
+
+// The values of Options.Flow.
+const (
+	FlowRemoveAll  = "remove_all"
+	FlowCheckFirst = "check_first"
+)
+
+// CheckFirst reports whether brokers go through the check step before removal.
+func (o Options) CheckFirst() bool {
+	return strings.EqualFold(strings.TrimSpace(o.Flow), FlowCheckFirst)
+}
+
+// validateFlowOptions rejects values that would otherwise be silently ignored,
+// such as a misspelt flow that leaves the check step switched off.
+func (o Options) validateFlowOptions() error {
+	switch strings.ToLower(strings.TrimSpace(o.Flow)) {
+	case "", FlowRemoveAll, FlowCheckFirst:
+	default:
+		return fmt.Errorf("options.flow must be %q or %q, not %q", FlowRemoveAll, FlowCheckFirst, o.Flow)
+	}
+	if o.CheckSilenceDays < 0 || o.CheckSilenceDays > 3650 {
+		return fmt.Errorf("options.check_silence_days must be between 0 and 3650, not %d", o.CheckSilenceDays)
+	}
+	switch strings.ToLower(strings.TrimSpace(o.CustomTemplateLaw)) {
+	case "", "popia", "gdpr", "ccpa":
+	default:
+		return fmt.Errorf("options.custom_template_law must be \"popia\", \"gdpr\" or \"ccpa\", not %q", o.CustomTemplateLaw)
+	}
+	// The access-* letters only ask whether a broker holds anything. Sent as
+	// the removal template they would be recorded as removal requests.
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(o.Template)), "access-") {
+		return fmt.Errorf("options.template %q is a check letter, not a removal request; checks are sent with `delistd send --stage check`", o.Template)
+	}
+	return nil
 }
 
 func DefaultConfigPath() string {
@@ -376,6 +460,9 @@ func Load(path string) (*Config, error) {
 	}
 	if cfg.Options.DailySendLimit == 0 {
 		cfg.Options.DailySendLimit = defaultDailySendLimit
+	}
+	if err := cfg.Options.validateFlowOptions(); err != nil {
+		return nil, err
 	}
 
 	plaintext := false

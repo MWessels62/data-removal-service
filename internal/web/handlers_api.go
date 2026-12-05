@@ -51,7 +51,7 @@ func (s *Server) handleAPIBrokerStatus(w http.ResponseWriter, r *http.Request) {
 
 	statusStr := "never"
 	if s.historyStore != nil {
-		if bs, err := s.historyStore.GetBrokerStatus(s.activeProfile(r).ID, brokerID); err == nil && bs.TotalSent > 0 {
+		if bs, err := s.historyStore.GetBrokerStatusForStage(s.activeProfile(r).ID, brokerID, history.StageRemove); err == nil && bs.TotalSent > 0 {
 			statusStr = string(bs.Status)
 		}
 	}

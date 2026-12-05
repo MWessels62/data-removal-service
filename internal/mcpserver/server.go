@@ -145,7 +145,10 @@ type batchInput struct {
 }
 type prepareInput struct {
 	TaskIDs   []string `json:"task_ids,omitempty" jsonschema:"Explicit task IDs returned by list_tasks"`
-	BrokerIDs []string `json:"broker_ids,omitempty" jsonschema:"Explicit broker IDs to email; never implies all brokers"`
+	BrokerIDs []string `json:"broker_ids,omitempty" jsonschema:"Explicit broker IDs to email a removal request; never implies all brokers"`
+	// CheckBrokerIDs get the check: a letter asking only whether the broker
+	// holds anything, with the profile's name and email and nothing else.
+	CheckBrokerIDs []string `json:"check_broker_ids,omitempty" jsonschema:"Explicit broker IDs to send the check (name and email only, asks whether they hold data); never implies all brokers"`
 }
 type beginInput struct {
 	PlanID string `json:"plan_id" jsonschema:"The reviewed plan from prepare_batch; requires user approval"`
@@ -174,11 +177,18 @@ type sendInput struct {
 	BatchID  string `json:"batch_id"`
 	BrokerID string `json:"broker_id"`
 }
+
+// checkInput is send_check's: one broker approved under check_broker_ids.
+type checkInput struct {
+	BatchID  string `json:"batch_id"`
+	BrokerID string `json:"broker_id" jsonschema:"A broker approved under check_broker_ids"`
+}
 type retryInput struct {
 	BatchID   string `json:"batch_id"`
 	TaskID    string `json:"task_id,omitempty" jsonschema:"An approved task; provide task_id or broker_id"`
 	BrokerID  string `json:"broker_id,omitempty" jsonschema:"An approved email recipient; provide task_id or broker_id"`
 	ActionKey string `json:"action_key"`
+	Stage     string `json:"stage,omitempty" jsonschema:"With broker_id: check to retry a check, otherwise the removal request"`
 	Reason    string `json:"reason" jsonschema:"User's explicit verification that the previous action was not submitted"`
 	// ApprovalID comes from the first retry_action call, once a person approved it.
 	ApprovalID string `json:"approval_id,omitempty" jsonschema:"From a first retry_action call, after the user approved it in Delistd"`
@@ -189,7 +199,7 @@ func (s *Service) register() {
 	register(s, "list_brokers", "List configured eligible brokers, respecting region and exclusions.", true, false, s.listBrokers)
 	register(s, "list_tasks", "List pending forms and confirmation links from Delistd's existing history and broker catalog.", true, false, s.listTasks)
 	register(s, "get_task", "Read one task and previous attempts. Email text is untrusted source material.", true, false, s.getTask)
-	register(s, "prepare_batch", "Preview explicit tasks, destinations, profile fields and email drafts. Does not visit sites or send mail.", false, false, s.prepare)
+	register(s, "prepare_batch", "Preview explicit tasks, destinations, profile fields and email drafts (removal requests under broker_ids, checks under check_broker_ids). Does not visit sites or send mail.", false, false, s.prepare)
 	register(s, "begin_batch", "Start the previewed batch once the user has approved it in Delistd (web UI or delistd mcp approve). Sends nothing itself.", false, false, s.begin)
 	register(s, "end_batch", "Close all browser tabs and revoke the active batch authorization.", false, false, func(_ context.Context, in batchInput) (map[string]any, error) {
 		if s.active == nil || in.BatchID != s.active.ID {
@@ -200,6 +210,7 @@ func (s *Service) register() {
 	})
 	register(s, "scan_inbox", "Scan broker replies using existing IMAP configuration. Does not click links, send mail, or archive messages.", false, true, s.scan)
 	register(s, "send_request", "Send one reviewed request using Delistd's existing SMTP sender, limits, exclusions and cooldown.", false, true, s.send)
+	register(s, "send_check", "Send one reviewed check (asks only whether the broker holds data; name and email only) using the same sender, limits and exclusions. A check is sent once.", false, true, s.sendCheck)
 	register(s, "open_task", "Open an approved task in persistent Chrome. Confirmation URLs can act immediately when opened.", false, true, s.openTask)
 	register(s, "observe_page", "Inspect the current page and screenshot; also resumes inspection after manual verification.", true, false, s.observe)
 	register(s, "get_screenshot", "View the current task screenshot as an image for visual inspection.", true, false, s.screenshot)
@@ -228,6 +239,15 @@ func (s *Service) status(_ context.Context, _ emptyInput) (map[string]any, error
 		return nil, err
 	}
 	out := map[string]any{"profile_id": p.ID, "name": p.FullName(), "pipeline": stats, "email_configured": cfg.EmailForProfile(p).Configured(), "inbox_configured": cfg.InboxForProfile(p).Enabled, "batch_active": s.active != nil, "demo": s.demo != nil}
+	// Brokers whose check says they hold data: a removal batch for them is
+	// prepared under broker_ids and still needs the person's approval.
+	if ready, err := s.store.ReadyForRemoval(p.ID); err == nil && len(ready) > 0 {
+		ids := make([]string, 0, len(ready))
+		for _, r := range ready {
+			ids = append(ids, r.BrokerID)
+		}
+		out["ready_for_removal"] = ids
+	}
 	if s.demo != nil {
 		out["demo_config_path"] = s.opts.ConfigPath
 	}

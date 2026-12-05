@@ -295,6 +295,26 @@ func (b Broker) AppliesTo(profileCountry string) bool {
 	return false
 }
 
+// ScopedTo reports whether the broker's countries list names profileCountry:
+// a broker that only handles that country. Unlike AppliesTo, a broker with no
+// list, or a profile with no recognisable country, is not scoped. The check
+// step goes to these brokers by default.
+func (b Broker) ScopedTo(profileCountry string) bool {
+	if len(b.Countries) == 0 {
+		return false
+	}
+	code, ok := country.Code(profileCountry)
+	if !ok {
+		return false
+	}
+	for _, c := range b.Countries {
+		if strings.EqualFold(strings.TrimSpace(c), code) {
+			return true
+		}
+	}
+	return false
+}
+
 // ForCountry drops brokers whose countries list excludes the given country.
 func ForCountry(brokers []Broker, profileCountry string) []Broker {
 	out := make([]Broker, 0, len(brokers))

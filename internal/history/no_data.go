@@ -155,7 +155,8 @@ func resolveNoData(tx *sql.Tx, profileID, brokerID string, upgrading bool) error
 	// There is no pipeline updated_at in legacy databases. On upgrade, only
 	// replace the old classifier's no-record outcomes; preserve manual progress.
 	switch PipelineStatus(status.String) {
-	case "", PipelineEmailSent, PipelineAwaitingResponse, PipelineRejected, PipelineNoData:
+	case "", PipelineEmailSent, PipelineAwaitingResponse, PipelineRejected, PipelineNoData,
+		PipelineCheckSent, PipelineCheckNeedsYou: // a check answered "nothing held"
 	case PipelineFormRequired, PipelineAwaitingConfirmation, PipelineAwaitingCaptcha:
 		if upgrading {
 			return nil

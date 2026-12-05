@@ -44,29 +44,38 @@ type DataSubject struct {
 }
 
 type BrokerEvidence struct {
-	BrokerID       string             `json:"broker_id"`
-	BrokerName     string             `json:"broker_name"`
-	BrokerEmail    string             `json:"broker_email,omitempty"`
-	BrokerWebsite  string             `json:"broker_website,omitempty"`
-	PipelineStatus string             `json:"pipeline_status,omitempty"`
-	PipelineSetBy  string             `json:"pipeline_set_by,omitempty"`
-	PastDeadline   bool               `json:"past_deadline"`
-	DeadlineDate   *time.Time         `json:"deadline_date,omitempty"`
-	Requests       []RequestEvidence  `json:"requests"`
-	Responses      []ResponseEvidence `json:"responses"`
+	BrokerID       string `json:"broker_id"`
+	BrokerName     string `json:"broker_name"`
+	BrokerEmail    string `json:"broker_email,omitempty"`
+	BrokerWebsite  string `json:"broker_website,omitempty"`
+	PipelineStatus string `json:"pipeline_status,omitempty"`
+	PipelineSetBy  string `json:"pipeline_set_by,omitempty"`
+	// PastDeadline and DeadlineDate describe the removal request. A broker that
+	// has only been sent a check has neither; see CheckDeadlineDate.
+	PastDeadline bool       `json:"past_deadline"`
+	DeadlineDate *time.Time `json:"deadline_date,omitempty"`
+	// CheckDeadlineDate is when a reply to the check was asked for, and
+	// CheckPastDeadline whether that has passed with no substantive reply.
+	CheckPastDeadline bool               `json:"check_past_deadline,omitempty"`
+	CheckDeadlineDate *time.Time         `json:"check_deadline_date,omitempty"`
+	Requests          []RequestEvidence  `json:"requests"`
+	Responses         []ResponseEvidence `json:"responses"`
 }
 
 type RequestEvidence struct {
-	SentAt          time.Time `json:"sent_at"`
-	Recipient       string    `json:"recipient"`
-	Template        string    `json:"template"`
-	LegalBasis      string    `json:"legal_basis"`
-	MessageID       string    `json:"message_id,omitempty"`
-	Status          string    `json:"status"`
-	Manual          bool      `json:"sent_manually"`
-	Error           string    `json:"error,omitempty"`
-	RenderedSubject string    `json:"reconstructed_subject,omitempty"`
-	RenderedBody    string    `json:"reconstructed_body,omitempty"`
+	SentAt    time.Time `json:"sent_at"`
+	Recipient string    `json:"recipient"`
+	Template  string    `json:"template"`
+	// Stage is "remove" (a removal request) or "check" (a request to confirm
+	// whether the broker holds anything).
+	Stage           string `json:"stage"`
+	LegalBasis      string `json:"legal_basis"`
+	MessageID       string `json:"message_id,omitempty"`
+	Status          string `json:"status"`
+	Manual          bool   `json:"sent_manually"`
+	Error           string `json:"error,omitempty"`
+	RenderedSubject string `json:"reconstructed_subject,omitempty"`
+	RenderedBody    string `json:"reconstructed_body,omitempty"`
 }
 
 type ResponseEvidence struct {
@@ -88,6 +97,8 @@ type EvidenceSummary struct {
 	BrokersContacted int      `json:"brokers_contacted"`
 	BrokersResponded int      `json:"brokers_responded"`
 	PastDeadline     []string `json:"past_deadline_no_reply"`
+	// CheckPastDeadline lists brokers whose check went unanswered past its due date.
+	CheckPastDeadline []string `json:"check_past_deadline_no_reply,omitempty"`
 }
 
 // legalBasisFor returns the citation and statutory deadline for a template name.
@@ -102,11 +113,47 @@ func legalBasisFor(templateName string) string {
 	}
 }
 
+// lawFor resolves which law a request cites. The built-in templates name their
+// own ("gdpr", "ccpa"); "custom" uses options.custom_template_law, which is ""
+// when the config doesn't say.
+func lawFor(templateName, customLaw string) string {
+	switch templateName {
+	case emailtmpl.CustomName:
+		return strings.ToLower(strings.TrimSpace(customLaw))
+	case emailtmpl.CheckPOPIA:
+		return "popia"
+	case emailtmpl.CheckGDPR:
+		return "gdpr"
+	case emailtmpl.CheckGeneric:
+		return ""
+	}
+	return templateName
+}
+
+// legalBasisForRequest is legalBasisFor for a request in a given step. Only
+// requests that say which law they invoke get a specific citation; anything
+// else keeps the generic wording.
+func legalBasisForRequest(stage history.Stage, templateName, customLaw string) string {
+	law := lawFor(templateName, customLaw)
+	switch {
+	case stage == history.StageCheck && law == "popia":
+		return "POPIA section 23(1)(a) (confirmation, free of charge, of whether the responsible party holds personal information). The section sets no time limit; a reply within 30 days was requested."
+	case stage == history.StageCheck && law == "gdpr":
+		return "GDPR Article 15 (right of access, including confirmation that personal data is processed). The controller must respond within one month (Article 12(3))."
+	case stage == history.StageCheck:
+		return "Request to confirm whether the broker holds personal information about the data subject. A reply within 30 days was requested."
+	case law == "popia":
+		return "POPIA section 24 (correction or deletion) and section 11(3) (objection), with Regulations 2 and 3 as amended in April 2025. The responsible party must tell the data subject in writing what it did within 30 days (Regulation 3.6)."
+	}
+	return legalBasisFor(law)
+}
+
 // substantiveResponse reports whether a response type counts as the controller
 // actually engaging with the request (vs. silence, a bounce, or noise).
 func substantiveResponse(responseType string) bool {
 	switch responseType {
-	case "success", "rejected", "form_required", "confirmation_required", "no_data_held":
+	case "success", "rejected", "form_required", "confirmation_required", "no_data_held",
+		"holds_data", "identity_required": // answers to a check
 		return true
 	default:
 		return false
@@ -169,6 +216,7 @@ func Build(
 		byBroker[req.BrokerID] = append(byBroker[req.BrokerID], req)
 	}
 
+	customLaw := engine.CustomLaw()
 	pastDeadlineSet := map[string]bool{}
 	for _, brokerID := range order {
 		reqs := byBroker[brokerID]
@@ -184,23 +232,36 @@ func Build(
 			be.BrokerName = reqs[0].BrokerName
 		}
 
+		// Each step is judged on its own: the removal deadline runs from the first
+		// removal request, the check's from the first check. A broker with no
+		// check rows is judged exactly as before.
 		var latestPipeline history.PipelineStatus
 		var latestActor string
-		var earliestSent time.Time
-		var anySent bool
+		var earliestRemove, earliestCheck time.Time
+		var anyRemove, anyCheck, hasCheckRows bool
+		var removeTemplate, checkTemplate string
 		for _, req := range reqs {
+			stage := req.Stage
+			if stage == "" {
+				stage = history.StageRemove
+			}
 			re := RequestEvidence{
 				SentAt:     req.SentAt,
 				Recipient:  req.Email,
 				Template:   req.Template,
-				LegalBasis: legalBasisFor(req.Template),
+				Stage:      string(stage),
+				LegalBasis: legalBasisForRequest(stage, req.Template, customLaw),
 				MessageID:  req.MessageID,
 				Status:     string(req.Status),
 				Manual:     req.SentMethod == "manual",
 				Error:      req.Error,
 			}
 			if b != nil {
-				if email, err := engine.Render(req.Template, profile, *b); err == nil {
+				render := engine.Render
+				if stage == history.StageCheck {
+					render = engine.RenderCheck // a check went out with the minimal profile
+				}
+				if email, err := render(req.Template, profile, *b); err == nil {
 					re.RenderedSubject = email.Subject
 					re.RenderedBody = email.Body
 				}
@@ -209,10 +270,21 @@ func Build(
 			if req.PipelineStatus != "" {
 				latestPipeline, latestActor = req.PipelineStatus, req.PipelineActor
 			}
+			if stage == history.StageCheck {
+				hasCheckRows = true
+				if checkTemplate == "" {
+					checkTemplate = req.Template
+				}
+			} else if removeTemplate == "" {
+				removeTemplate = req.Template
+			}
 			if req.Status == history.StatusSent && !req.SentAt.IsZero() {
-				if !anySent || req.SentAt.Before(earliestSent) {
-					earliestSent = req.SentAt
-					anySent = true
+				if stage == history.StageCheck {
+					if !anyCheck || req.SentAt.Before(earliestCheck) {
+						earliestCheck, anyCheck = req.SentAt, true
+					}
+				} else if !anyRemove || req.SentAt.Before(earliestRemove) {
+					earliestRemove, anyRemove = req.SentAt, true
 				}
 			}
 		}
@@ -221,7 +293,10 @@ func Build(
 
 		resp := responsesByBroker[brokerID]
 		sort.SliceStable(resp, func(i, j int) bool { return resp[i].ReceivedAt.Before(resp[j].ReceivedAt) })
-		gotSubstantive := false
+		// A reply answers the newest request sent before it arrived. With only
+		// one step that is every reply; with two, a reply that came in before
+		// the removal request went out belongs to the check.
+		removeAnswered, checkAnswered := false, false
 		for _, r := range resp {
 			be.Responses = append(be.Responses, ResponseEvidence{
 				ReceivedAt:  r.ReceivedAt,
@@ -234,20 +309,36 @@ func Build(
 				ConfirmURL:  r.ConfirmURL,
 				NeedsReview: r.NeedsReview,
 			})
-			if substantiveResponse(r.ResponseType) && (r.ResponseType != "no_data_held" || (!r.NeedsReview && r.Confidence >= 0.7)) {
-				gotSubstantive = true
+			if !(substantiveResponse(r.ResponseType) && (r.ResponseType != "no_data_held" || (!r.NeedsReview && r.Confidence >= 0.7))) {
+				continue
+			}
+			switch {
+			case !hasCheckRows:
+				removeAnswered = true
+			case anyRemove && !r.ReceivedAt.Before(earliestRemove):
+				removeAnswered = true
+			case anyCheck && !r.ReceivedAt.Before(earliestCheck) && (!anyRemove || r.ReceivedAt.Before(earliestRemove)):
+				checkAnswered = true
 			}
 		}
 
-		if anySent {
-			deadline := deadlineFor(reqs[0].Template, earliestSent)
+		if anyRemove {
+			deadline := deadlineFor(lawFor(removeTemplate, customLaw), earliestRemove)
 			be.DeadlineDate = &deadline
-			if !gotSubstantive && now.After(deadline) {
+			if !removeAnswered && now.After(deadline) {
 				be.PastDeadline = true
 				if !pastDeadlineSet[be.BrokerName] {
 					pastDeadlineSet[be.BrokerName] = true
 					report.Summary.PastDeadline = append(report.Summary.PastDeadline, be.BrokerName)
 				}
+			}
+		}
+		if anyCheck {
+			deadline := deadlineFor(lawFor(checkTemplate, customLaw), earliestCheck)
+			be.CheckDeadlineDate = &deadline
+			if !checkAnswered && now.After(deadline) {
+				be.CheckPastDeadline = true
+				report.Summary.CheckPastDeadline = append(report.Summary.CheckPastDeadline, be.BrokerName)
 			}
 		}
 
@@ -353,6 +444,7 @@ const evidenceHTMLTemplate = `<!DOCTYPE html>
   <tr><td>Brokers contacted</td><td><strong>{{.Summary.BrokersContacted}}</strong></td></tr>
   <tr><td>Brokers that replied</td><td><strong>{{.Summary.BrokersResponded}}</strong></td></tr>
   <tr><td>Past deadline, no substantive reply</td><td><strong>{{len .Summary.PastDeadline}}</strong></td></tr>
+  {{if .Summary.CheckPastDeadline}}<tr><td>Check unanswered past its due date</td><td><strong>{{len .Summary.CheckPastDeadline}}</strong></td></tr>{{end}}
 </table>
 {{if .Summary.PastDeadline}}
 <p>The following controllers have not substantively responded within the statutory
@@ -371,11 +463,12 @@ period and are candidates for a complaint to a supervisory authority
     {{if .BrokerWebsite}}<dt>Website</dt><dd>{{.BrokerWebsite}}</dd>{{end}}
     {{if .PipelineStatus}}<dt>Current stage</dt><dd>{{.PipelineStatus}}</dd>{{end}}
     {{if and .DeadlineDate (nonzero .DeadlineDate)}}<dt>Response deadline</dt><dd>{{date .DeadlineDate}}</dd>{{end}}
+    {{if and .CheckDeadlineDate (nonzero .CheckDeadlineDate)}}<dt>Check reply due</dt><dd>{{date .CheckDeadlineDate}}{{if .CheckPastDeadline}} (no substantive reply){{end}}</dd>{{end}}
   </dl>
 
   {{range .Requests}}
   <div class="event {{.Status}}">
-    <strong>Request sent{{if .Manual}} by hand{{end}}</strong> {{if nonzero .SentAt}}on {{datetime .SentAt}}{{end}} to {{.Recipient}}
+    <strong>{{if eq .Stage "check"}}Check request sent{{else}}Request sent{{end}}{{if .Manual}} by hand{{end}}</strong> {{if nonzero .SentAt}}on {{datetime .SentAt}}{{end}} to {{.Recipient}}
     ({{.Status}}{{if .Manual}}, recorded manually{{end}}{{if .Error}}: {{.Error}}{{end}})<br>
     <span class="muted">Legal basis:</span> {{.LegalBasis}}<br>
     {{if .MessageID}}<span class="muted">Message-ID:</span> <code>{{.MessageID}}</code><br>{{end}}

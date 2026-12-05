@@ -56,7 +56,13 @@ func Run(ctx context.Context, store *history.Store, inboxes []config.InboxConfig
 		var formURL, confirmURL string
 
 		if resp.EmailBody != "" {
-			classified := inbox.ClassifyResponse(&inbox.Email{From: resp.EmailFrom, Subject: resp.EmailSubject, Body: resp.EmailBody})
+			// Re-read it as a reply to the step it answered, so a check's
+			// "holds data" verdict isn't lost on a rescan.
+			stage, err := store.StageForReply(resp.ProfileID, resp.BrokerID, resp.ReceivedAt)
+			if err != nil {
+				stage = history.StageRemove
+			}
+			classified := inbox.ClassifyForStage(&inbox.Email{From: resp.EmailFrom, Subject: resp.EmailSubject, Body: resp.EmailBody}, stage)
 			newType, confidence, needsReview = classified.Type, classified.Confidence, classified.NeedsReview
 			formURL, confirmURL = classified.FormURL, classified.ConfirmURL
 		} else {

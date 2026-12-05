@@ -20,7 +20,8 @@ type batchPlan struct {
 	Config        *config.Config
 	ConfigDigest  string
 	Tasks         map[string]Task
-	Brokers       map[string]broker.Broker
+	Brokers       map[string]broker.Broker // removal requests
+	Checks        map[string]broker.Broker // checks: name and email only
 	Created       time.Time
 	LastSend      time.Time
 	PreviewDigest string
@@ -31,7 +32,7 @@ func profileFields(p config.Profile) map[string]string {
 }
 
 func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, error) {
-	if len(in.TaskIDs)+len(in.BrokerIDs) == 0 || len(in.TaskIDs)+len(in.BrokerIDs) > 100 {
+	if n := len(in.TaskIDs) + len(in.BrokerIDs) + len(in.CheckBrokerIDs); n == 0 || n > 100 {
 		return nil, fmt.Errorf("select between 1 and 100 explicit tasks/brokers")
 	}
 	cfg, p, db, err := s.load()
@@ -41,7 +42,7 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 	plan := &batchPlan{ID: rand.Text(), Profile: p, Config: cfg, ConfigDigest: digest(struct {
 		C *config.Config
 		B *broker.BrokerDatabase
-	}{cfg, db}), Tasks: map[string]Task{}, Brokers: map[string]broker.Broker{}, Created: time.Now()}
+	}{cfg, db}), Tasks: map[string]Task{}, Brokers: map[string]broker.Broker{}, Checks: map[string]broker.Broker{}, Created: time.Now()}
 	tasks := []Task{}
 	for _, id := range in.TaskIDs {
 		t, err := s.resolveTask(p, db, id)
@@ -86,6 +87,25 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 		plan.Brokers[id] = *b
 		drafts = append(drafts, map[string]any{"broker_id": id, "to": b.Email, "from": cfg.EmailForProfile(p).From, "subject": mail.Subject, "body": mail.Body})
 	}
+	for _, id := range in.CheckBrokerIDs {
+		b := db.FindByID(id)
+		if b == nil || !eligible(cfg, db, id, p.Country) {
+			return nil, fmt.Errorf("unknown or excluded broker %s", id)
+		}
+		if b.Email == "" {
+			return nil, fmt.Errorf("broker %s has no email address, so it can't get a check", id)
+		}
+		if _, ok := plan.Checks[id]; ok {
+			continue
+		}
+		// The preview is the letter that will be sent: minimal profile.
+		mail, err := engine.RenderCheck(template.CheckTemplateFor(*b), p.Profile, *b)
+		if err != nil {
+			return nil, err
+		}
+		plan.Checks[id] = *b
+		drafts = append(drafts, map[string]any{"broker_id": id, "stage": "check", "to": b.Email, "from": cfg.EmailForProfile(p).From, "subject": mail.Subject, "body": mail.Body})
+	}
 	// previews hold profile data and this process is long-lived: expire and cap them
 	for id, old := range s.plans {
 		if time.Since(old.Created) > 15*time.Minute {
@@ -120,7 +140,7 @@ func (s *Service) begin(_ context.Context, in beginInput) (map[string]any, error
 	}
 	s.active = p
 	delete(s.plans, in.PlanID)
-	return map[string]any{"batch_id": p.ID, "profile_id": p.Profile.ID, "task_count": len(p.Tasks), "email_count": len(p.Brokers)}, nil
+	return map[string]any{"batch_id": p.ID, "profile_id": p.Profile.ID, "task_count": len(p.Tasks), "email_count": len(p.Brokers) + len(p.Checks)}, nil
 }
 
 // checkConfig also returns the broker list it loaded, so callers don't parse it again.

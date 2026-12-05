@@ -8,6 +8,7 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/history"
 	emailtmpl "github.com/drumandbytes/delistd/internal/template"
 	"github.com/spf13/cobra"
 )
@@ -17,6 +18,7 @@ func draftCmd() *cobra.Command {
 		output     string
 		regions    []string
 		categories []string
+		stageFlag  string
 	)
 
 	cmd := &cobra.Command{
@@ -30,24 +32,40 @@ With no -o, prints one broker's email (recipient, subject, body) to the
 terminal. With -o <dir>, writes one .eml file per broker that opens straight
 into Mail.app / Thunderbird / Outlook, already addressed.
 
+With --stage check it renders the check instead: the letter that only asks
+whether the broker holds anything, with your name and email only. With no
+broker named and no filter, that means the brokers scoped to your country.
+Record a hand-sent check with 'delistd mark-sent --stage check <broker-id>'.
+
 Examples:
   delistd draft spokeo                 # print Spokeo's email
+  delistd draft --stage check experian-south-africa   # print that broker's check
   delistd draft --region eu -o ./out   # one .eml per EU broker
   delistd draft --region eu,global --category people-search -o ./out
   delistd draft -o ./out               # one .eml per broker`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runDraft(args, output, regions, categories)
+			return runDraftForStage(args, output, regions, categories, stageFlag)
 		},
 	}
 
 	cmd.Flags().StringVarP(&output, "output", "o", "", "write one .eml file per broker into this directory")
 	cmd.Flags().StringSliceVar(&regions, "region", nil, "only brokers in these regions: us, eu, global (comma-separated or repeated)")
 	cmd.Flags().StringSliceVar(&categories, "category", nil, "only brokers in these categories (comma-separated or repeated)")
+	cmd.Flags().StringVar(&stageFlag, "stage", "remove", stageFlagHelp)
 
 	return cmd
 }
 
+// runDraft renders removal requests; runDraftForStage takes the --stage value.
 func runDraft(args []string, output string, regions, categories []string) error {
+	return runDraftForStage(args, output, regions, categories, "")
+}
+
+func runDraftForStage(args []string, output string, regions, categories []string, stageFlag string) error {
+	stage, err := parseStage(stageFlag)
+	if err != nil {
+		return err
+	}
 	cfg, err := config.Load(resolveConfigPath())
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
@@ -65,9 +83,16 @@ func runDraft(args []string, output string, regions, categories []string) error 
 	if err != nil {
 		return err
 	}
+	if stage == history.StageCheck && len(args) == 0 && len(regions) == 0 && len(categories) == 0 {
+		brokers = checkScoped(brokers, activeProfile.Country)
+	}
 	if len(brokers) == 0 {
 		fmt.Println("No brokers match.")
 		return nil
+	}
+	markSent := "delistd mark-sent"
+	if stage == history.StageCheck {
+		markSent = "delistd mark-sent --stage check"
 	}
 
 	engine, err := emailtmpl.NewEngine()
@@ -100,7 +125,7 @@ func runDraft(args []string, output string, regions, categories []string) error 
 			}
 			fmt.Println()
 		}
-		email, err := engine.Render(tmpl, activeProfile.Profile, b)
+		email, err := renderRequest(engine, stage, tmpl, activeProfile.Profile, b)
 		if err != nil {
 			return fmt.Errorf("failed to render email for %s: %w", b.ID, err)
 		}
@@ -108,7 +133,7 @@ func runDraft(args []string, output string, regions, categories []string) error 
 		fmt.Printf("Subject: %s\n\n", email.Subject)
 		fmt.Println(email.Body)
 		fmt.Println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-		fmt.Printf("After sending: delistd mark-sent %s\n", b.ID)
+		fmt.Printf("After sending: %s %s\n", markSent, b.ID)
 		return nil
 	}
 
@@ -122,7 +147,7 @@ func runDraft(args []string, output string, regions, categories []string) error 
 			skipped++
 			continue
 		}
-		email, err := engine.Render(tmpl, activeProfile.Profile, b)
+		email, err := renderRequest(engine, stage, tmpl, activeProfile.Profile, b)
 		if err != nil {
 			return fmt.Errorf("failed to render email for %s: %w", b.ID, err)
 		}
@@ -139,6 +164,6 @@ func runDraft(args []string, output string, regions, categories []string) error 
 	if skipped > 0 {
 		fmt.Printf("   %d broker(s) skipped (no email on file - use their opt-out form)\n", skipped)
 	}
-	fmt.Println("   Open each in your mail client, send it, then: delistd mark-sent <broker-id>")
+	fmt.Printf("   Open each in your mail client, send it, then: %s <broker-id>\n", markSent)
 	return nil
 }

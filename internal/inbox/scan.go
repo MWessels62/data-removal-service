@@ -106,7 +106,13 @@ func RecordReply(store *history.Store, e *Email, reclassify bool) (ClassifiedRes
 // callers must resolve/validate ownership first; this avoids resolving it again
 // after a concurrent send by another profile.
 func RecordReplyForProfile(store *history.Store, e *Email, profileID string, reclassify bool) (ClassifiedResponse, ReplyOutcome, error) {
-	classified := ClassifyResponse(e)
+	// A reply answers the newest request sent before it arrived: a check or a
+	// removal request. That step decides how it's read and which row it moves.
+	stage, err := store.StageForReply(profileID, e.BrokerID, e.ReceivedAt)
+	if err != nil {
+		stage = history.StageRemove
+	}
+	classified := ClassifyForStage(e, stage)
 	body := e.Body
 	if body == "" {
 		body = e.HTMLBody
@@ -164,8 +170,12 @@ func RecordReplyForProfile(store *history.Store, e *Email, profileID string, rec
 		if err := store.ResolveNoData(profileID, e.BrokerID, false); err != nil {
 			return classified, ReplyNew, err
 		}
+	} else if stage == history.StageCheck {
+		if status, ok := checkStatusFor(classified); ok {
+			_ = store.UpdatePipelineStatusForStage(profileID, e.BrokerID, history.StageCheck, status)
+		}
 	} else {
-		_ = store.UpdatePipelineStatus(profileID, e.BrokerID, pipelineStatusFor(classified.Type))
+		_ = store.UpdatePipelineStatusForStage(profileID, e.BrokerID, history.StageRemove, pipelineStatusFor(classified.Type))
 	}
 	return classified, ReplyNew, nil
 }

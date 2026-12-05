@@ -304,10 +304,18 @@ func (s *Service) retry(_ context.Context, in retryInput) (map[string]any, error
 		}
 		scope = subject(t)
 	} else {
-		if _, ok := p.Brokers[in.BrokerID]; !ok {
+		stage, err := stageOf(in.Stage)
+		if err != nil {
+			return nil, err
+		}
+		approved := p.Brokers
+		if stage == history.StageCheck {
+			approved = p.Checks
+		}
+		if _, ok := approved[in.BrokerID]; !ok {
 			return nil, fmt.Errorf("broker is outside the approved email batch")
 		}
-		scope = "send:" + in.BrokerID
+		scope = emailScope(stage, in.BrokerID)
 	}
 	if len(strings.TrimSpace(in.Reason)) < 10 {
 		return nil, fmt.Errorf("record the user's verification that this action was not submitted")

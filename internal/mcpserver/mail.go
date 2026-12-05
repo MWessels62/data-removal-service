@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/drumandbytes/delistd/internal/email"
@@ -55,14 +56,48 @@ func (s *Service) scan(ctx context.Context, _ emptyInput) (map[string]any, error
 	return map[string]any{"new_replies": added, "profile_id": p.ID}, nil
 }
 
+// stageOf reads a tool's stage argument: "" or "remove" for the removal
+// request, "check" for the check.
+func stageOf(s string) (history.Stage, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "remove", "removal":
+		return history.StageRemove, nil
+	case "check":
+		return history.StageCheck, nil
+	}
+	return "", fmt.Errorf("stage must be remove or check")
+}
+
+// emailScope is the action-journal subject for one email: removal requests
+// keep their original "send:" subject, checks get their own.
+func emailScope(stage history.Stage, brokerID string) string {
+	if stage == history.StageCheck {
+		return "check:" + brokerID
+	}
+	return "send:" + brokerID
+}
+
 func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error) {
-	p, err := s.authorize(in.BatchID)
+	return s.sendEmail(ctx, in.BatchID, in.BrokerID, history.StageRemove)
+}
+
+// sendCheck is send_check: one approved check, through the same path.
+func (s *Service) sendCheck(ctx context.Context, in checkInput) (map[string]any, error) {
+	return s.sendEmail(ctx, in.BatchID, in.BrokerID, history.StageCheck)
+}
+
+func (s *Service) sendEmail(ctx context.Context, batchID, brokerID string, stage history.Stage) (map[string]any, error) {
+	p, err := s.authorize(batchID)
 	if err != nil {
 		return nil, err
 	}
-	b, ok := p.Brokers[in.BrokerID]
+	approved, what := p.Brokers, "email"
+	if stage == history.StageCheck {
+		approved, what = p.Checks, "check"
+	}
+	b, ok := approved[brokerID]
 	if !ok {
-		return nil, fmt.Errorf("broker is outside the approved email batch")
+		return nil, fmt.Errorf("broker is outside the approved %s batch", what)
 	}
 	if s.demo != nil {
 		return map[string]any{"demo": true, "sent": false, "note": "The demo does not send email."}, nil
@@ -82,11 +117,15 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 		return nil, fmt.Errorf("another send cycle is running")
 	}
 	defer release()
-	last, err := s.store.LastSuccessfulSendTimes(p.Profile.ID)
+	// Each step has its own history: a check doesn't start the removal cooldown.
+	last, err := s.store.LastSuccessfulSendTimesForStage(p.Profile.ID, stage)
 	if err != nil {
 		return nil, err
 	}
-	if !last[b.ID].IsZero() && time.Since(last[b.ID]) < history.ResendCooldown {
+	if stage == history.StageCheck && !last[b.ID].IsZero() {
+		return map[string]any{"sent": false, "skipped": "already checked"}, nil
+	}
+	if stage == history.StageRemove && !last[b.ID].IsZero() && time.Since(last[b.ID]) < history.ResendCooldown {
 		return map[string]any{"sent": false, "skipped": "cooldown"}, nil
 	}
 	count, err := s.store.CountSentSince(p.Profile.ID, time.Now().Add(-24*time.Hour))
@@ -116,19 +155,32 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 	}
 	sender := email.NewSMTPSender(ec.SMTP, ec.From)
 	// count bounces too: a new send must not collide with an accepted message later marked bounced
-	status, err := s.store.GetBrokerStatus(p.Profile.ID, b.ID)
+	status, err := s.store.GetBrokerStatusForStage(p.Profile.ID, b.ID, stage)
 	if err != nil {
 		return nil, err
 	}
 	key := digest(status)
-	if err := s.store.ClaimAutomationAction(p.Profile.ID, key, "send:"+b.ID); err != nil {
-		attempts, readErr := s.store.GetAutomationAttempts(p.Profile.ID, "send:"+b.ID)
+	if stage == history.StageCheck {
+		// A first check and a first removal request have the same status, so
+		// the step goes into the key or they would share one journal entry.
+		key = digest(struct {
+			Stage  history.Stage
+			Status history.BrokerStatus
+		}{stage, status})
+	}
+	scope := emailScope(stage, b.ID)
+	if err := s.store.ClaimAutomationAction(p.Profile.ID, key, scope); err != nil {
+		attempts, readErr := s.store.GetAutomationAttempts(p.Profile.ID, scope)
 		if readErr != nil {
 			return nil, readErr
 		}
 		return map[string]any{"sent": false, "needs_user": err.Error(), "attempts": attempts}, nil
 	}
-	record, err := email.SendRemoval(ctx, sender, engine, p.Config.Options.Template, p.Profile, ec.From, b)
+	tmpl := p.Config.Options.Template
+	if stage == history.StageCheck {
+		tmpl = template.CheckTemplateFor(b)
+	}
+	record, err := email.SendRequest(ctx, sender, engine, stage, tmpl, p.Profile, ec.From, b)
 	p.LastSend = time.Now()
 	if err != nil {
 		return nil, err
@@ -137,6 +189,9 @@ func (s *Service) send(ctx context.Context, in sendInput) (map[string]any, error
 		return nil, fmt.Errorf("email may have been sent but history could not be saved; review before retrying: %w", err)
 	}
 	state, note := "submitted", "SMTP accepted the removal request; awaiting the broker's reply."
+	if stage == history.StageCheck {
+		note = "SMTP accepted the check; awaiting the broker's reply."
+	}
 	if record.Status != history.StatusSent {
 		state, note = "unknown", "Email delivery is uncertain. Review before retrying."
 	}

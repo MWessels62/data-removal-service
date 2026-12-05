@@ -19,6 +19,8 @@ go test ./...
 ./delistd mark-sent <broker-id>... [--region eu] [--category ...] [--dry-run]         # record a hand-sent request
 ./delistd passphrase set|clear       # optional extra gate on the stored mail passwords (see README, Security Notes)
 ./delistd send --manual                 # walk the list, mark each one as you send it yourself
+./delistd send --stage check            # Step 1: ask the brokers scoped to your country whether they hold anything (name and email only)
+./delistd advance                       # Step 2 for the brokers that said yes: review, then send their removal requests
 ./delistd add-broker
 ./delistd mark-bounced <broker-id>...   # correct the record when an email actually bounced
 ./delistd cleanup-bounces               # find + clear bounced broker emails
@@ -70,8 +72,57 @@ User config is stored at `~/.eraser/config.yaml` (see `config.example.yaml` for 
 
 - `profiles` - one entry per person: `id` (stable, stored in history - `default` for the one `delistd init` creates) + name/address/email + `additional_emails`/`name_variants`/`previous_addresses`/`additional_phones` for catching records indexed under old identities (editable in `delistd init` / `delistd profile edit` and on the web profile form, one per line). Each entry can set its own `mail.email`/`mail.inbox` to send/monitor through a dedicated account instead of the shared blocks below - see [multi-profile.md](multi-profile.md). `passphrase_protected` (top level) is set by `delistd passphrase set` and marks mail passwords as passphrase-protected. `country` is an ISO 3166-1 alpha-2 code (`init` and the web form accept a name and store the code). A 1.x config (top-level `profile:` block, free-text country, `email.provider`) is migrated on first load; see [upgrading-to-2.0.md](upgrading-to-2.0.md)
 - `email` - `from` + `smtp` (`host`, `port`, `username`, `password`). TLS is on by default: port 465 = implicit TLS, any other port = mandatory STARTTLS; `use_tls: false` is only accepted without a username (a local relay). Loopback hosts (Proton Mail Bridge) skip certificate verification. `provider:` is optional (only `smtp` is accepted). Setup presets live in `internal/config/providers.go`
-- `options` - `template` (`gdpr`/`ccpa`/`generic`, or `custom` to use your own `custom_template` text: Go template with the built-in fields, optional first line `Subject: ...`), `rate_limit_ms`, `daily_send_limit`, `broker_list` (`full`/`verified`), `broker_file` (path to your own list), `regions`, `excluded_brokers`, `excluded_categories` (skip every broker in a category, e.g. `requires-id`), `send_mode` (`manual` = Delistd never sends; render with `draft` / `send --manual`, record with `mark-sent`; no `email:` block needed)
+- `options` - `template` (`gdpr`/`ccpa`/`generic`, or `custom` to use your own `custom_template` text: Go template with the built-in fields, optional first line `Subject: ...`), `rate_limit_ms`, `daily_send_limit`, `broker_list` (`full`/`verified`), `broker_file` (path to your own list), `regions`, `excluded_brokers`, `excluded_categories` (skip every broker in a category, e.g. `requires-id`), `send_mode` (`manual` = Delistd never sends; render with `draft` / `send --manual`, record with `mark-sent`; no `email:` block needed), `flow` (`remove_all`, the default, or `check_first`: the Pipeline gains a Step 1 for a minimal-information check ahead of the removal steps; see [Pipeline steps](#pipeline-steps)), `check_silence_days` (how long a check may go unanswered before the Pipeline shows "No reply"; 0 = 30), `custom_template_law` (`popia`/`gdpr`/`ccpa`: the law your `custom_template` invokes, so `export` cites the right one instead of its generic wording)
 - `email.smtp` / `inbox` also take `auth: oauth2` and `client_id` for Outlook.com, written by `delistd oauth login` (the refresh token is kept, encrypted, in `password`). See [outlook.md](outlook.md)
 - `inbox` - IMAP settings (`provider` = a preset id that fills `server`/`port`, or set them directly; 993 = TLS, other ports = STARTTLS), for `monitor`/`pipeline`/the web UI's inbox scan. Shared by default across every profile that doesn't set its own `mail.inbox` override (see [multi-profile.md](multi-profile.md#shared-inbox)); `monitor` scans every distinct inbox in one run, the web UI's scan/rescan only the active profile's own
 - `pipeline` - browser automation settings for `fill`
 - `schedule` - `enabled: true` makes a running `delistd serve` run an automated cycle every 6 hours (the in-app fallback when the OS job from `schedule install` isn't set up; ignored while it is). Set from the web UI's Settings → Automation card too
+
+## Pipeline steps
+
+By default every request is a removal request and the Pipeline has the stages it has always had. With `options.flow: check_first` the Pipeline gains a **Step 1 · Check** ahead of them: a minimal-information check that asks a broker whether it holds anything about you, or searches the site, before any removal request is sent. Brokers move on to **Step 2 · Removal** only when you approve it.
+
+Each step is its own row in `removal_requests` (`stage` is `check` or `remove`; rows from before the column existed are removal requests). The Pipeline counts each broker once, by its latest row, so a broker whose check was followed by a removal request is counted under the removal's status and the check row stays in the history.
+
+| Status | Pipeline card | Meaning |
+|---|---|---|
+| `check_sent` | Check Sent | Check sent, or site search started |
+| `check_needs_you` | Needs You | The broker wants ID or a form, or a search was blocked or ambiguous |
+| `check_holds_data` | Ready for Removal | The broker holds data, or the search found you |
+| `check_not_found` | Not Found | The search found nothing. Not the same as `no_data_held`, which is the broker saying it holds nothing |
+| `check_no_reply` | No Reply | Derived, never stored: a `check_sent` row older than `check_silence_days` |
+
+`no_data_held` and `rejected` apply to either step. `confirmed` (the broker confirmed the removal) is the end of the removal step and sits under **Outcome** on the Pipeline page with the other ways a broker can end.
+
+The Step 1 group appears on the Pipeline page and in `delistd pipeline` when `flow` is `check_first` or any broker is already in the check step; otherwise nothing changes.
+
+### Sending the check
+
+`delistd send --stage check` sends the check: a letter that only asks whether the broker holds anything about you. It is rendered from a minimal profile (your name, name variants and email), so no template, built in or custom, can put your address, phone number, date of birth or other emails in it. The letter follows the broker's jurisdiction: `access-popia` (POPIA section 23(1)(a)) for a broker scoped to South Africa, `access-gdpr` (GDPR Article 15) for an EU broker, and `access-generic`, which names no law, for the rest.
+
+- With no `--broker`, `--region` or `--category`, a check goes to the brokers scoped to your profile's country (their `countries` list names it). Brokers with no email address are skipped: a check is a letter.
+- A check is sent once. `--resend` sends another. It doesn't start the 25-day removal cooldown, and a removal request doesn't count as a check; the daily send limit counts both.
+- `delistd draft --stage check` and `delistd mark-sent --stage check` are the hand-send pair, and `send --stage check --manual` walks the list in manual mode.
+- In the web UI, **Run check** on the Pipeline page lists the same brokers, shows each letter before anything is sent, and sends the ticked ones as a background job (or offers Mark sent in manual mode).
+
+With `flow: check_first`, removal requests only go to brokers you name: `send --broker`, a broker's own Send button, or Send to All with brokers picked. `send` without `--broker` (and so a scheduled `auto` cycle) sends none, and lists the brokers that are Ready for removal with the command to send them. In the evidence report (`export`) each request carries its `stage`, the removal deadline is worked out from the first removal request, and a check gets its own `check_deadline_date`.
+
+### Reading the replies
+
+A reply is read as an answer to the newest request sent before it arrived, so a check's reply is judged as a check (and moves the check row) even if a removal request has gone out since. On top of the usual verdicts, a reply to a check can be `holds_data` (the broker says it holds information about you) or `identity_required` (it wants proof of identity first). Only the broker's own words count: quoted text is dropped, because the check letter asks exactly these questions.
+
+| Reply to a check | Check moves to |
+|---|---|
+| `holds_data` | Ready for Removal (`check_holds_data`) |
+| `identity_required`, `form_required`, `confirmation_required` | Check needs you (`check_needs_you`) |
+| `no_data_held` | No data held |
+| `rejected` | Rejected |
+| anything flagged for review, `pending`, `unknown` | stays where it was; the reply waits under Needs Review |
+
+Brokers at Ready for Removal or Check needs you are listed under Action Required, and `delistd pipeline` prints the Ready for Removal brokers with the `send --broker` command for them. A rescan (`monitor --reclassify`, or Reclassify in the Pipeline) re-reads each reply the same way. The check patterns are deliberately narrow and were written before any real replies were collected; widen them in `internal/inbox/classifier_check.go` from real replies.
+
+### Moving to removal
+
+`delistd advance` lists the brokers that are Ready for Removal, says which details the full removal letter gives them beyond the check (address, phone number, date of birth, other emails: names only, never the values), and sends a removal request to each one you approve. `--yes` approves them all, `--dry-run` shows what would go out, and `--broker` limits it to named ready brokers. The requests go through `send`, so the daily limit, rate limit, manual mode and history apply as usual. In the web UI the same review is **Send removal (N ready)** on the Pipeline page, or **Review and send** on the broker's Action Required item; it shows each full letter before sending. The agent's `get_status` lists the ready brokers as `ready_for_removal`; a removal batch for them is prepared under `broker_ids` and approved as usual.
+
+Under `flow: check_first` this is the decision removal requests wait for. Once a broker's removal request goes out it leaves Ready for Removal, and the Requests view shows its journey, for example `Check: Ready for removal 3 Dec → Removal: Email sent 11 Dec`.

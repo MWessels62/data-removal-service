@@ -1,9 +1,11 @@
 package history
 
 import (
+	"database/sql"
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 )
 
 // ActionItems feeds the action rows and counters on both web pages. A form that
@@ -12,9 +14,13 @@ type ActionItems struct {
 	Forms   []FormWithStatus
 	Tasks   []PendingTask
 	Reviews []BrokerResponse
+	// Checks are brokers whose check needs a decision: Ready for removal, or
+	// Check needs you. They come from the pipeline status, so they clear
+	// themselves once the broker moves on.
+	Checks []Record
 }
 
-func (a ActionItems) Total() int { return len(a.Forms) + len(a.Tasks) + len(a.Reviews) }
+func (a ActionItems) Total() int { return len(a.Forms) + len(a.Tasks) + len(a.Reviews) + len(a.Checks) }
 
 func (a ActionItems) NeedsReview() int {
 	n := len(a.Reviews)
@@ -75,7 +81,71 @@ func (s *Store) GetActionItems(profileID string) (ActionItems, error) {
 		}
 	}
 	a.Reviews, err = s.GetBrokerResponses(profileID, "", true, -1)
-	return a, err
+	if err != nil {
+		return a, err
+	}
+	latest, err := s.LatestRequests(profileID)
+	if err != nil {
+		return a, err
+	}
+	formFor := map[string]bool{}
+	for _, f := range a.Forms {
+		formFor[f.BrokerID] = true
+	}
+	for _, r := range latest {
+		if r.Stage == StageCheck && !formFor[r.BrokerID] &&
+			(r.PipelineStatus == PipelineCheckHoldsData || r.PipelineStatus == PipelineCheckNeedsYou) {
+			a.Checks = append(a.Checks, r)
+		}
+	}
+	return a, nil
+}
+
+// StageForReply is the step a reply answers: the newest request sent at or
+// before it arrived (the newest request of all if none was). Times are
+// compared in Go, as resolveNoData does, because stored timestamps vary.
+func (s *Store) StageForReply(profileID, brokerID string, receivedAt time.Time) (Stage, error) {
+	rows, err := s.db.Query(`SELECT id, sent_at, stage FROM removal_requests WHERE profile_id = ? AND broker_id = ?`, normalizeProfileID(profileID), brokerID)
+	if err != nil {
+		return StageRemove, err
+	}
+	defer func() { _ = rows.Close() }()
+	type row struct {
+		id    int64
+		sent  time.Time
+		stage Stage
+	}
+	var before, newest *row
+	for rows.Next() {
+		var r row
+		var sent sql.NullTime
+		var stage sql.NullString
+		if err := rows.Scan(&r.id, &sent, &stage); err != nil {
+			return StageRemove, err
+		}
+		r.sent, r.stage = sent.Time, stageOrDefault(stage)
+		later := func(cur *row) bool {
+			return cur == nil || r.sent.After(cur.sent) || (r.sent.Equal(cur.sent) && r.id > cur.id)
+		}
+		if later(newest) {
+			c := r
+			newest = &c
+		}
+		if !receivedAt.IsZero() && !r.sent.After(receivedAt) && later(before) {
+			c := r
+			before = &c
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return StageRemove, err
+	}
+	switch {
+	case before != nil:
+		return before.stage, nil
+	case newest != nil:
+		return newest.stage, nil
+	}
+	return StageRemove, nil
 }
 
 // ResponseQuery searches the entire active profile before applying pagination.
@@ -138,8 +208,28 @@ func (s *Store) MatchingResponseIDs(profileID, search string) (map[int64]bool, e
 	return ids, rows.Err()
 }
 
+// ReadyForRemoval lists the brokers on the "Ready for Removal" card: their
+// latest request is a check that found they hold data, and no removal request
+// has gone out since.
+func (s *Store) ReadyForRemoval(profileID string) ([]Record, error) {
+	latest, err := s.LatestRequests(profileID)
+	if err != nil {
+		return nil, err
+	}
+	var ready []Record
+	for _, r := range latest {
+		if r.Stage == StageCheck && r.PipelineStatus == PipelineCheckHoldsData {
+			ready = append(ready, r)
+		}
+	}
+	sort.Slice(ready, func(i, j int) bool { return ready[i].BrokerID < ready[j].BrokerID })
+	return ready, nil
+}
+
 // LatestRequests uses the same most-recent-send ordering as status updates.
 // Historical sends do not inflate stage counters or their drill-down lists.
+// The latest row is taken across both steps, so a broker whose check is
+// followed by a removal request is counted only under the removal's status.
 func (s *Store) LatestRequests(profileID string) ([]Record, error) {
 	all, err := s.GetAllRequests(profileID)
 	if err != nil {
@@ -161,6 +251,16 @@ func (s *Store) LatestRequests(profileID string) ([]Record, error) {
 		seen[r.BrokerID] = true
 		if r.PipelineStatus == "" {
 			r.PipelineStatus = PipelineEmailSent
+			if r.Stage == StageCheck {
+				r.PipelineStatus = PipelineCheckSent
+			}
+		}
+		// A check nobody has answered for long enough shows as "No reply". It is
+		// derived here and never stored, so it needs no scheduler and clears
+		// itself the moment a reply moves the row on.
+		if r.Stage == StageCheck && r.PipelineStatus == PipelineCheckSent && r.Status == StatusSent &&
+			!r.SentAt.IsZero() && time.Since(r.SentAt) > s.checkSilence() {
+			r.PipelineStatus = PipelineCheckNoReply
 		}
 		latest = append(latest, r)
 	}

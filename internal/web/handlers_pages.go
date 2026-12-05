@@ -111,6 +111,16 @@ type PipelineStats struct {
 	Failed               int
 	PendingTasks         int
 	NeedsReview          int
+
+	// The check step (Step 1). Counts are per broker's latest request, like the
+	// rest. ShowCheck is on when the config turns the step on or any broker is
+	// in it, so setups that never use it see exactly the pipeline they had.
+	CheckSent      int
+	CheckNeedsYou  int
+	CheckHoldsData int
+	CheckNotFound  int
+	CheckNoReply   int
+	ShowCheck      bool
 }
 
 func (s *Server) getPipelineStats(profileID string) PipelineStats {

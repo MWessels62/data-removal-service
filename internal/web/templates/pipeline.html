@@ -7,6 +7,12 @@
             <p class="text-secondary mt-1">Track broker responses and automate follow-ups</p>
         </div>
         <div class="flex items-center gap-3">
+            {{if .Pipeline.ShowCheck}}
+            <a href="/pipeline/check" class="btn btn-secondary">Run check</a>
+            {{end}}
+            {{if gt .Pipeline.ReadyCount 0}}
+            <a href="/pipeline/advance" class="btn btn-primary">Send removal ({{.Pipeline.ReadyCount}} ready)</a>
+            {{end}}
             {{if .InboxConfigured}}
             <div class="relative group">
                 <button id="scan-inbox-btn" class="btn btn-primary"
@@ -120,6 +126,8 @@
 .pipeline-stat { padding:14px 16px; display:flex; flex-direction:column; gap:4px; text-decoration:none; border-right:1px solid var(--border-subtle); border-bottom:1px solid var(--border-subtle); transition:background-color var(--dur-micro) var(--ease-out); }
 .pipeline-stat:hover { background:var(--bg-elevated); }
 .pipeline-stat.selected { background:var(--bg-elevated); box-shadow:inset 0 -2px 0 var(--accent-solid); }
+.pipeline-steps { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr)); gap:16px; align-items:start; }
+.pipeline-step-label { margin:0 0 6px; font-size:12px; font-weight:600; letter-spacing:.04em; text-transform:uppercase; color:var(--text-muted); }
 .pipeline-tabs, .pipeline-filters { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-bottom:24px; }
 .pipeline-filters { align-items:end; }
 .pipeline-filters label { display:block; margin-bottom:6px; }

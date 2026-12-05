@@ -432,6 +432,8 @@ func (s *Server) setupRouter() *chi.Mux {
 	r.Post("/settings/profiles/{profileID}/edit", s.handleSettingsProfileEdit)
 	r.Post("/settings/profiles/{profileID}/delete", s.handleSettingsProfileDelete)
 	r.Get("/pipeline", s.handlePipeline)
+	r.Get("/pipeline/check", s.handleCheckPage)
+	r.Get("/pipeline/advance", s.handleAdvancePage)
 	r.Get("/pipeline/responses/{responseID}", s.handleResponseReview)
 	r.Get("/automation", s.handleAutomation)
 	r.Post("/automation/approve", s.handleAutomationApprove)
@@ -471,6 +473,9 @@ func (s *Server) setupRouter() *chi.Mux {
 		r.Delete("/history", s.handleAPIDeleteAllHistory)
 		r.Post("/send/{brokerID}", s.handleAPISendOne)
 		r.Post("/send-all", s.handleAPISendAll)
+		r.Post("/check/send", s.handleAPICheckSend)
+		r.Post("/advance", s.handleAPIAdvance)
+		r.Post("/check/{brokerID}/mark-sent", s.handleAPICheckMarkSent)
 		r.Get("/job/active", s.handleAPIJobActive)
 		r.Get("/job/{jobID}/status", s.handleAPIJobStatus)
 		r.Post("/job/{jobID}/cancel", s.handleAPIJobCancel)
@@ -783,10 +788,12 @@ func (s *Server) countryHidden(profileID string) (n int, country string) {
 // getBrokersWithStatus returns brokers with history status. Excluded brokers
 // are dropped unless showExcluded, where they're kept with Excluded set.
 func (s *Server) getBrokersWithStatus(profileID, search, category, region, statusFilter string, includeIDs, excludeIDs []string, missingEmail, showExcluded bool) []BrokerWithStatus {
-	// Get all broker statuses from history, scoped to the active profile
+	// Get all broker statuses from history, scoped to the active profile. These
+	// are removal-request statuses (the Send buttons' history): a check is
+	// its own step and doesn't start the removal cooldown.
 	var brokerStatuses map[string]history.BrokerStatus
 	if s.historyStore != nil {
-		brokerStatuses, _ = s.historyStore.GetAllBrokerStatuses(profileID)
+		brokerStatuses, _ = s.historyStore.GetBrokerStatusesForStage(profileID, history.StageRemove)
 	}
 	if brokerStatuses == nil {
 		brokerStatuses = make(map[string]history.BrokerStatus)

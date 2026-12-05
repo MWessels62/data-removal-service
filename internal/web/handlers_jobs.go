@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/email"
 	"github.com/drumandbytes/delistd/internal/history"
@@ -158,6 +159,13 @@ func (s *Server) handleAPISendAll(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "Unknown broker IDs: " + strings.Join(unknown, ", ")})
 		return
 	}
+	// Under the check-first flow a removal request needs a decision: brokers
+	// you picked. "Send all" on its own sends none, like the CLI's send.
+	if cfg.Options.CheckFirst() && len(includeIDs) == 0 {
+		w.WriteHeader(http.StatusBadRequest)
+		_ = json.NewEncoder(w).Encode(map[string]string{"error": "Your flow is check-first, so removal requests only go to brokers you pick. Run the check from the Pipeline page, or send to a broker from its own row."})
+		return
+	}
 
 	// Bulk send never targets missing-email or excluded brokers - there's
 	// nowhere to send, and exclusion means "don't send to this one".
@@ -230,8 +238,24 @@ func effectiveDailyLimit(cfg *config.Config) int {
 	return defaultDailyLimit
 }
 
-// processSendJob runs in a background goroutine to send emails
+// sendForStage sends one request in the given pipeline step: the check letter
+// (minimal profile), or the configured removal template.
+func (s *Server) sendForStage(ctx context.Context, sender *email.SMTPSender, stage history.Stage, cfg *config.Config, p config.NamedProfile, b broker.Broker) (*history.Record, error) {
+	from := cfg.EmailForProfile(p).From
+	if stage == history.StageCheck {
+		return email.SendCheck(ctx, sender, s.tmplEngine, p, from, b)
+	}
+	return email.SendRemoval(ctx, sender, s.tmplEngine, cfg.Options.Template, p, from, b)
+}
+
+// processSendJob runs in a background goroutine to send removal requests.
 func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *email.SMTPSender) {
+	s.processSendJobForStage(job, toSend, sender, history.StageRemove)
+}
+
+// processSendJobForStage is processSendJob for either step: removal requests,
+// or checks when stage is history.StageCheck.
+func (s *Server) processSendJobForStage(job *Job, toSend []BrokerWithStatus, sender *email.SMTPSender, stage history.Stage) {
 	sent := 0
 	failed := 0
 
@@ -292,7 +316,7 @@ func (s *Server) processSendJob(job *Job, toSend []BrokerWithStatus, sender *ema
 		job.Update(sent, failed, b.Name, b.ID)
 
 		ctx, cancel := context.WithTimeout(job.Context(), 30*time.Second)
-		record, err := email.SendRemoval(ctx, sender, s.tmplEngine, cfg.Options.Template, activeProfile, cfg.EmailForProfile(activeProfile).From, b.Broker)
+		record, err := s.sendForStage(ctx, sender, stage, cfg, activeProfile, b.Broker)
 		cancel()
 		if err != nil {
 			failed++

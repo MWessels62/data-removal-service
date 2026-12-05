@@ -12,6 +12,9 @@ Everything a person needs should be doable from either surface. This is the stat
 | Browse brokers, with country scope | `list-brokers` (hides out-of-scope; `--all-countries`) | Brokers (badges, "N hidden") |
 | Send removal requests | `send` | Send, Send to All |
 | Hand-send a request | `draft`, `mark-sent` | per-broker email page, Mark sent |
+| Send the check (Step 1: name and email only) | `send --stage check` | Pipeline, Run check |
+| Hand-send a check | `draft --stage check`, `mark-sent --stage check` | Run check (manual mode), Mark sent |
+| Send removal requests to brokers whose check says they hold data | `advance` | Pipeline, Send removal (N ready); Action Required, Review and send |
 | Mark a bounce | `mark-bounced` | Mark bounced |
 | Add / update brokers | `add-broker`, `update-brokers` | Add broker, Settings, Broker List |
 | Read replies | `monitor` | Inbox scan, rescan |

@@ -19,6 +19,15 @@ type Relay struct {
 	rejected map[string]bool
 	authFail bool
 	got      []string
+	messages []string
+}
+
+// Messages returns the raw text (headers and body) of every message accepted
+// after DATA, in order, so a test can check what a letter actually said.
+func (r *Relay) Messages() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return append([]string(nil), r.messages...)
 }
 
 // Start accepts any number of connections until the test ends.
@@ -102,12 +111,17 @@ func (r *Relay) serve(conn net.Conn) {
 			}
 		case strings.HasPrefix(up, "DATA"):
 			reply("354 go ahead")
+			var msg strings.Builder
 			for {
 				l, err := br.ReadString('\n')
 				if err != nil || l == ".\r\n" {
 					break
 				}
+				msg.WriteString(l)
 			}
+			r.mu.Lock()
+			r.messages = append(r.messages, msg.String())
+			r.mu.Unlock()
 			reply("250 queued")
 		case strings.HasPrefix(up, "QUIT"):
 			reply("221 bye")

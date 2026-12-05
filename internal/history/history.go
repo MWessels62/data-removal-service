@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -42,7 +43,40 @@ const (
 	PipelineNoData               PipelineStatus = "no_data_held"
 	PipelineFailed               PipelineStatus = "failed"
 	PipelineRejected             PipelineStatus = "rejected"
+
+	// The check step (see Stage). A check row only ever holds these, plus
+	// no_data_held and rejected when the broker's reply says so.
+	PipelineCheckSent      PipelineStatus = "check_sent"       // check sent, or site search started
+	PipelineCheckNeedsYou  PipelineStatus = "check_needs_you"  // broker wants ID or a form, or a search was blocked or ambiguous
+	PipelineCheckHoldsData PipelineStatus = "check_holds_data" // broker holds data, or the search found you: ready for removal
+	PipelineCheckNotFound  PipelineStatus = "check_not_found"  // the search found nothing (not the same as no_data_held)
+	// PipelineCheckNoReply is derived by LatestRequests when a check has gone
+	// unanswered past the silence window. It is never stored.
+	PipelineCheckNoReply PipelineStatus = "check_no_reply"
 )
+
+// IsCheck reports whether the status belongs to the check step.
+func (p PipelineStatus) IsCheck() bool {
+	switch p {
+	case PipelineCheckSent, PipelineCheckNeedsYou, PipelineCheckHoldsData, PipelineCheckNotFound, PipelineCheckNoReply:
+		return true
+	}
+	return false
+}
+
+// Stage is the pipeline step a request row belongs to. Each step is its own
+// row, so a broker that passes the check gets a second row for the removal
+// and the check row stays in the history.
+type Stage string
+
+const (
+	StageRemove Stage = "remove" // removal request: the original step, and the default
+	StageCheck  Stage = "check"  // minimal-information check
+)
+
+// DefaultCheckSilenceDays is how long a check may go unanswered before the
+// Pipeline shows it as "No reply".
+const DefaultCheckSilenceDays = 30
 
 // TaskType represents the type of pending task
 type TaskType string
@@ -69,6 +103,7 @@ type Record struct {
 	PipelineStatus PipelineStatus // Current stage in pipeline
 	PipelineActor  string         // "human", "mcp:<client>", or empty for automated updates
 	SentMethod     string         // "smtp" (Delistd sent it) or "manual" (user did)
+	Stage          Stage          // StageRemove (the default) or StageCheck
 }
 
 // BrokerResponse stores a classified response from a broker
@@ -113,16 +148,46 @@ type PendingTask struct {
 
 type Store struct {
 	db *sql.DB
+	// checkSilenceDays is read by LatestRequests and set from the config by
+	// whichever surface owns the store, so it is atomic. 0 means the default.
+	checkSilenceDays atomic.Int32
+}
+
+// SetCheckSilenceDays sets how many days a check may go unanswered before
+// LatestRequests reports it as check_no_reply. Zero, a negative number or an
+// absurd one (over 3650) restores the default.
+func (s *Store) SetCheckSilenceDays(days int) {
+	if days < 0 || days > 3650 {
+		days = 0
+	}
+	s.checkSilenceDays.Store(int32(days))
+}
+
+func (s *Store) checkSilence() time.Duration {
+	days := int(s.checkSilenceDays.Load())
+	if days <= 0 {
+		days = DefaultCheckSilenceDays
+	}
+	return time.Duration(days) * 24 * time.Hour
+}
+
+// stageOrDefault maps the empty stage (rows written before the column existed
+// read back as 'remove', but a hand-built Record may leave it blank) to StageRemove.
+func stageOrDefault(s sql.NullString) Stage {
+	if s.String == "" {
+		return StageRemove
+	}
+	return Stage(s.String)
 }
 
 // scanRecord handles nullable columns when scanning a row
 func scanRecord(scanner interface{ Scan(...any) error }) (*Record, error) {
 	var r Record
 	var sentAt, createdAt sql.NullTime
-	var messageID, errStr, sentMethod sql.NullString
+	var messageID, errStr, sentMethod, stage sql.NullString
 
 	err := scanner.Scan(&r.ID, &r.ProfileID, &r.BrokerID, &r.BrokerName, &r.Email, &r.Template,
-		&r.Status, &messageID, &errStr, &sentAt, &createdAt, &sentMethod)
+		&r.Status, &messageID, &errStr, &sentAt, &createdAt, &sentMethod, &stage)
 	if err != nil {
 		return nil, err
 	}
@@ -132,6 +197,7 @@ func scanRecord(scanner interface{ Scan(...any) error }) (*Record, error) {
 	r.SentAt = sentAt.Time
 	r.CreatedAt = createdAt.Time
 	r.SentMethod = sentMethod.String
+	r.Stage = stageOrDefault(stage)
 	return &r, nil
 }
 
@@ -209,6 +275,11 @@ func (s *Store) migrate() error {
 	if err := addColumnIfMissing(s.db, `ALTER TABLE removal_requests ADD COLUMN sent_method TEXT DEFAULT 'smtp'`); err != nil {
 		return err
 	}
+	// stage: which pipeline step the row belongs to, 'check' or 'remove'.
+	// Existing rows are removal requests, which is what the default gives them.
+	if err := addColumnIfMissing(s.db, `ALTER TABLE removal_requests ADD COLUMN stage TEXT NOT NULL DEFAULT 'remove'`); err != nil {
+		return err
+	}
 	if err := addColumnIfMissing(s.db, `ALTER TABLE pending_tasks ADD COLUMN actor TEXT NOT NULL DEFAULT 'human'`); err != nil {
 		return err
 	}
@@ -253,7 +324,8 @@ func (s *Store) migrate() error {
 		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 		pipeline_status TEXT DEFAULT 'email_sent',
 		pipeline_actor TEXT NOT NULL DEFAULT '',
-		sent_method TEXT DEFAULT 'smtp'
+		sent_method TEXT DEFAULT 'smtp',
+		stage TEXT NOT NULL DEFAULT 'remove'
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_broker_id ON removal_requests(broker_id);
@@ -340,10 +412,22 @@ func (s *Store) Add(record *Record) error {
 	if record.SentMethod == "" {
 		record.SentMethod = "smtp"
 	}
+	if record.Stage == "" {
+		record.Stage = StageRemove
+	}
+	// Only a check row names its own starting status. A removal row leaves it
+	// to the column default (email_sent), as it always has.
+	pipelineStatus := ""
+	if record.Stage == StageCheck {
+		if record.PipelineStatus == "" {
+			record.PipelineStatus = PipelineCheckSent
+		}
+		pipelineStatus = string(record.PipelineStatus)
+	}
 
 	query := `
-	INSERT INTO removal_requests (profile_id, broker_id, broker_name, email, template, status, message_id, error, sent_at, created_at, sent_method)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	INSERT INTO removal_requests (profile_id, broker_id, broker_name, email, template, status, message_id, error, sent_at, created_at, sent_method, stage, pipeline_status)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), 'email_sent'))
 	`
 
 	result, err := s.db.Exec(query,
@@ -358,6 +442,8 @@ func (s *Store) Add(record *Record) error {
 		record.SentAt,
 		time.Now(),
 		record.SentMethod,
+		string(record.Stage),
+		pipelineStatus,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert record: %w", err)
@@ -374,7 +460,7 @@ func (s *Store) Add(record *Record) error {
 
 func (s *Store) GetRecentRequests(profileID string, limit int) ([]Record, error) {
 	query := `
-	SELECT id, profile_id, broker_id, broker_name, email, template, status, message_id, error, sent_at, created_at, sent_method
+	SELECT id, profile_id, broker_id, broker_name, email, template, status, message_id, error, sent_at, created_at, sent_method, stage
 	FROM removal_requests WHERE profile_id = ? ORDER BY sent_at DESC LIMIT ?`
 
 	rows, err := s.db.Query(query, normalizeProfileID(profileID), limit)
@@ -400,7 +486,7 @@ func (s *Store) GetRecentRequests(profileID string, limit int) ([]Record, error)
 func (s *Store) GetAllRequests(profileID string) ([]Record, error) {
 	query := `
 	SELECT id, profile_id, broker_id, broker_name, email, template, status,
-	       message_id, error, sent_at, created_at, pipeline_status, sent_method, pipeline_actor
+	       message_id, error, sent_at, created_at, pipeline_status, sent_method, pipeline_actor, stage
 	FROM removal_requests WHERE profile_id = ? ORDER BY sent_at ASC, id ASC`
 
 	rows, err := s.db.Query(query, normalizeProfileID(profileID))
@@ -413,11 +499,12 @@ func (s *Store) GetAllRequests(profileID string) ([]Record, error) {
 	for rows.Next() {
 		var r Record
 		var sentAt, createdAt sql.NullTime
-		var messageID, errStr, pipelineStatus, sentMethod, pipelineActor sql.NullString
+		var messageID, errStr, pipelineStatus, sentMethod, pipelineActor, stage sql.NullString
 		if err := rows.Scan(&r.ID, &r.ProfileID, &r.BrokerID, &r.BrokerName, &r.Email,
-			&r.Template, &r.Status, &messageID, &errStr, &sentAt, &createdAt, &pipelineStatus, &sentMethod, &pipelineActor); err != nil {
+			&r.Template, &r.Status, &messageID, &errStr, &sentAt, &createdAt, &pipelineStatus, &sentMethod, &pipelineActor, &stage); err != nil {
 			return nil, fmt.Errorf("failed to scan request: %w", err)
 		}
+		r.Stage = stageOrDefault(stage)
 		r.MessageID = messageID.String
 		r.Error = errStr.String
 		r.SentAt = sentAt.Time
@@ -514,10 +601,26 @@ func parseFlexibleTimeString(s sql.NullString) time.Time {
 
 // LastSuccessfulSendTimes returns each broker's latest successful send, in one query.
 func (s *Store) LastSuccessfulSendTimes(profileID string) (map[string]time.Time, error) {
-	rows, err := s.db.Query(
-		`SELECT broker_id, MAX(sent_at) FROM removal_requests WHERE profile_id = ? AND status = ? GROUP BY broker_id`,
-		normalizeProfileID(profileID), string(StatusSent),
-	)
+	return s.lastSuccessfulSendTimes(profileID, "")
+}
+
+// LastSuccessfulSendTimesForStage is LastSuccessfulSendTimes for one step's
+// requests only, so a check doesn't start the removal cooldown.
+func (s *Store) LastSuccessfulSendTimesForStage(profileID string, stage Stage) (map[string]time.Time, error) {
+	if stage == "" {
+		stage = StageRemove
+	}
+	return s.lastSuccessfulSendTimes(profileID, stage)
+}
+
+func (s *Store) lastSuccessfulSendTimes(profileID string, stage Stage) (map[string]time.Time, error) {
+	query := `SELECT broker_id, MAX(sent_at) FROM removal_requests WHERE profile_id = ? AND status = ?`
+	args := []any{normalizeProfileID(profileID), string(StatusSent)}
+	if stage != "" {
+		query += ` AND stage = ?`
+		args = append(args, string(stage))
+	}
+	rows, err := s.db.Query(query+` GROUP BY broker_id`, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query last send times: %w", err)
 	}
@@ -598,12 +701,38 @@ type BrokerStatus struct {
 	TotalSent int
 }
 
+// GetAllBrokerStatuses is each broker's latest request, whichever step it was in.
 func (s *Store) GetAllBrokerStatuses(profileID string) (map[string]BrokerStatus, error) {
-	query := `SELECT broker_id, MAX(sent_at) as last_sent,
-		(SELECT status FROM removal_requests r2 WHERE r2.profile_id = r.profile_id AND r2.broker_id = r.broker_id ORDER BY sent_at DESC LIMIT 1),
-		COUNT(*) FROM removal_requests r WHERE profile_id = ? GROUP BY broker_id`
+	return s.brokerStatuses(profileID, "")
+}
 
-	rows, err := s.db.Query(query, normalizeProfileID(profileID))
+// GetBrokerStatusesForStage counts only one step's requests, so a check
+// doesn't put a broker into the removal cooldown, or the other way round.
+func (s *Store) GetBrokerStatusesForStage(profileID string, stage Stage) (map[string]BrokerStatus, error) {
+	if stage == "" {
+		stage = StageRemove
+	}
+	return s.brokerStatuses(profileID, stage)
+}
+
+// stageFilter is the SQL for "only this step": one condition for the
+// correlated subquery and one for the outer query, with their arguments in
+// the order the placeholders appear. Both are empty for "any step".
+func stageFilter(stage Stage) (sub, outer string, subArgs, outerArgs []any) {
+	if stage == "" {
+		return "", "", nil, nil
+	}
+	return " AND r2.stage = ?", " AND stage = ?", []any{string(stage)}, []any{string(stage)}
+}
+
+func (s *Store) brokerStatuses(profileID string, stage Stage) (map[string]BrokerStatus, error) {
+	sub, outer, subArgs, outerArgs := stageFilter(stage)
+	query := `SELECT broker_id, MAX(sent_at) as last_sent,
+		(SELECT status FROM removal_requests r2 WHERE r2.profile_id = r.profile_id AND r2.broker_id = r.broker_id` + sub + ` ORDER BY sent_at DESC LIMIT 1),
+		COUNT(*) FROM removal_requests r WHERE profile_id = ?` + outer + ` GROUP BY broker_id`
+	args := append(append(subArgs, normalizeProfileID(profileID)), outerArgs...)
+
+	rows, err := s.db.Query(query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to query broker statuses: %w", err)
 	}
@@ -635,14 +764,28 @@ func (s *Store) GetAllBrokerStatuses(profileID string) (map[string]BrokerStatus,
 // GetBrokerStatus is GetAllBrokerStatuses for one broker, so the web UI can
 // refresh a single row while a send is polling.
 func (s *Store) GetBrokerStatus(profileID, brokerID string) (BrokerStatus, error) {
+	return s.brokerStatus(profileID, brokerID, "")
+}
+
+// GetBrokerStatusForStage is GetBrokerStatusesForStage for one broker.
+func (s *Store) GetBrokerStatusForStage(profileID, brokerID string, stage Stage) (BrokerStatus, error) {
+	if stage == "" {
+		stage = StageRemove
+	}
+	return s.brokerStatus(profileID, brokerID, stage)
+}
+
+func (s *Store) brokerStatus(profileID, brokerID string, stage Stage) (BrokerStatus, error) {
 	bs := BrokerStatus{BrokerID: brokerID}
 
+	sub, outer, subArgs, outerArgs := stageFilter(stage)
 	query := `SELECT MAX(sent_at) as last_sent,
-		(SELECT status FROM removal_requests r2 WHERE r2.profile_id = r.profile_id AND r2.broker_id = r.broker_id ORDER BY sent_at DESC LIMIT 1),
-		COUNT(*) FROM removal_requests r WHERE profile_id = ? AND broker_id = ?`
+		(SELECT status FROM removal_requests r2 WHERE r2.profile_id = r.profile_id AND r2.broker_id = r.broker_id` + sub + ` ORDER BY sent_at DESC LIMIT 1),
+		COUNT(*) FROM removal_requests r WHERE profile_id = ? AND broker_id = ?` + outer
+	args := append(append(subArgs, normalizeProfileID(profileID), brokerID), outerArgs...)
 
 	var lastSent, status sql.NullString
-	err := s.db.QueryRow(query, normalizeProfileID(profileID), brokerID).Scan(&lastSent, &status, &bs.TotalSent)
+	err := s.db.QueryRow(query, args...).Scan(&lastSent, &status, &bs.TotalSent)
 	if err != nil {
 		return bs, fmt.Errorf("failed to query broker status: %w", err)
 	}

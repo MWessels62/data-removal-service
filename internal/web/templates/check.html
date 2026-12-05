@@ -1,0 +1,74 @@
+{{define "content"}}
+<div class="space-y-6 fade-in-up">
+    <div>
+        <h1 class="font-display text-2xl font-bold text-primary">Run the check</h1>
+        <p class="text-secondary mt-1">A check asks a broker one thing: whether it holds anything about you. It carries your name, the other names you go by and your email address. Your address, phone number, date of birth and other emails are never in it. Brokers that answer yes move to <strong>Ready for Removal</strong> in the Pipeline. No removal request goes out until you send it.</p>
+    </div>
+
+    {{with .Check.Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+    {{if .Check.DryRun}}<div class="alert alert-warning">Sending is disabled while <code>options.dry_run</code> is true. You can still read every letter below.</div>{{end}}
+    {{if and (not .Check.Manual) (not .Check.EmailConfigured)}}<div class="alert alert-warning">Email isn't configured, so nothing can be sent yet. <a href="/settings" class="underline">Set it up in Settings</a>.</div>{{end}}
+    {{if .Check.Manual}}<div class="alert alert-info">Manual send mode is on: copy each letter into your mail client, send it, then press <strong>Mark sent</strong>.</div>{{end}}
+
+    <section class="card p-6">
+        <form action="/pipeline/check" method="GET" class="flex flex-wrap items-end gap-3">
+            <div class="flex-1 min-w-0">
+                <label for="check-extra" class="text-xs text-muted">Also check these broker IDs (comma-separated)</label>
+                <input id="check-extra" name="broker_ids" type="text" value="{{.Check.Extra}}" class="form-input w-full" placeholder="e.g. spokeo, acme">
+            </div>
+            <div>
+                <label for="check-region" class="text-xs text-muted">Also check a region</label>
+                <select id="check-region" name="region" class="form-input">
+                    <option value="" {{if eq .Check.Region ""}}selected{{end}}>None</option>
+                    <option value="eu" {{if eq .Check.Region "eu"}}selected{{end}}>EU (GDPR letter)</option>
+                    <option value="us" {{if eq .Check.Region "us"}}selected{{end}}>US</option>
+                    <option value="global" {{if eq .Check.Region "global"}}selected{{end}}>Global</option>
+                </select>
+            </div>
+            <button type="submit" class="btn btn-secondary">Update list</button>
+        </form>
+        <p class="text-xs text-muted mt-3">By default the list is the brokers that only handle {{if .Check.Country}}{{.Check.Country}}{{else}}your profile's country (your profile has none set){{end}}.</p>
+    </section>
+
+    {{if not .Check.Rows}}
+    <div class="card p-6"><p class="text-secondary">No broker matches. Add broker IDs or a region above.</p></div>
+    {{else}}
+    <form action="/api/check/send" method="POST" class="space-y-3">
+        {{.CSRFField}}
+        {{range .Check.Rows}}
+        <article class="card p-4">
+            <div class="flex items-start gap-3">
+                <input type="checkbox" name="broker_id" value="{{.ID}}" id="check-{{.ID}}" aria-label="Send a check to {{.Name}}" {{if .Selected}}checked{{end}} {{if or .NoEmail $.Check.Manual}}disabled{{end}}>
+                <div class="flex-1 min-w-0">
+                    <label for="check-{{.ID}}" class="font-semibold text-primary">{{.Name}}</label>
+                    <span class="chip chip-neutral">{{.Kind}}</span>
+                    <p class="text-sm text-secondary mt-1">{{if .To}}To: {{.To}}{{else}}{{if .OptOutURL}}Web form only: <a href="{{.OptOutURL}}" class="underline" target="_blank" rel="noopener noreferrer">{{.OptOutURL}}</a>{{end}}{{end}} &middot; {{.Status}}</p>
+                    {{if .Body}}
+                    <details class="mt-2">
+                        <summary class="text-sm text-accent">Read the letter</summary>
+                        <pre class="text-xs text-secondary whitespace-pre-wrap mt-2">Subject: {{.Subject}}
+
+{{.Body}}</pre>
+                    </details>
+                    {{end}}
+                </div>
+                {{if and $.Check.Manual (not .NoEmail)}}
+                <div id="check-mark-{{.ID}}">
+                    <button type="button" class="btn btn-secondary" hx-post="/api/check/{{.ID}}/mark-sent" hx-target="#check-mark-{{.ID}}" hx-swap="innerHTML">Mark sent</button>
+                </div>
+                {{end}}
+            </div>
+        </article>
+        {{end}}
+        {{if and (not .Check.Manual) .Check.EmailConfigured (not .Check.DryRun) (gt .Check.Selectable 0)}}
+        <div class="flex items-center gap-3">
+            <button type="submit" class="btn btn-primary">Send checks to the ticked brokers</button>
+            <span class="text-xs text-muted">Each goes out as a separate email, at your usual rate limit, and counts toward the daily limit.</span>
+        </div>
+        {{end}}
+    </form>
+    {{end}}
+</div>
+{{end}}
+
+{{template "layout" .}}

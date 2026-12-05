@@ -1,0 +1,54 @@
+{{define "content"}}
+<div class="space-y-6 fade-in-up">
+    <div>
+        <h1 class="font-display text-2xl font-bold text-primary">Send removal requests</h1>
+        <p class="text-secondary mt-1">These brokers answered your check: they say they hold data about you. A removal request is the full letter{{if .Advance.Extra}}: besides your name and email it gives them {{range $i, $e := .Advance.Extra}}{{if $i}}, {{end}}{{$e}}{{end}}{{end}}. Nothing goes out until you send it here.</p>
+    </div>
+
+    {{with .Advance.Error}}<div class="alert alert-error" role="alert">{{.}}</div>{{end}}
+    {{if .Advance.DryRun}}<div class="alert alert-warning">Sending is disabled while <code>options.dry_run</code> is true.</div>{{end}}
+    {{if and (not .Advance.Manual) (not .Advance.EmailConfigured)}}<div class="alert alert-warning">Email isn't configured, so nothing can be sent yet. <a href="/settings" class="underline">Set it up in Settings</a>.</div>{{end}}
+    {{if .Advance.Manual}}<div class="alert alert-info">Manual send mode is on: copy each letter into your mail client, send it, then press <strong>Mark sent</strong>.</div>{{end}}
+
+    {{if not .Advance.Rows}}
+    <div class="card p-6"><p class="text-secondary">No broker is Ready for removal. A broker gets here when its reply to a check says it holds data about you.</p></div>
+    {{else}}
+    <form action="/api/advance" method="POST" class="space-y-3">
+        {{.CSRFField}}
+        {{range .Advance.Rows}}
+        <article class="card p-4">
+            <div class="flex items-start gap-3">
+                <input type="checkbox" name="broker_id" value="{{.ID}}" id="advance-{{.ID}}" aria-label="Send a removal request to {{.Name}}" checked {{if $.Advance.Manual}}disabled{{end}}>
+                <div class="flex-1 min-w-0">
+                    <label for="advance-{{.ID}}" class="font-semibold text-primary">{{.Name}}</label>
+                    <span class="chip chip-warning">Ready for removal</span>
+                    <p class="text-sm text-secondary mt-1">To: {{.To}}</p>
+                    {{if .Body}}
+                    <details class="mt-2">
+                        <summary class="text-sm text-accent">Read the removal letter</summary>
+                        <pre class="text-xs text-secondary whitespace-pre-wrap mt-2">Subject: {{.Subject}}
+
+{{.Body}}</pre>
+                    </details>
+                    {{end}}
+                </div>
+                {{if $.Advance.Manual}}
+                <div id="advance-mark-{{.ID}}">
+                    <button type="button" class="btn btn-secondary" hx-post="/api/brokers/{{.ID}}/mark-sent" hx-target="#advance-mark-{{.ID}}" hx-swap="innerHTML">Mark sent</button>
+                </div>
+                {{end}}
+            </div>
+        </article>
+        {{end}}
+        {{if and (not .Advance.Manual) .Advance.EmailConfigured (not .Advance.DryRun)}}
+        <div class="flex items-center gap-3">
+            <button type="submit" class="btn btn-primary">Send removal requests to the ticked brokers</button>
+            <span class="text-xs text-muted">Each goes out as a separate email, at your usual rate limit.</span>
+        </div>
+        {{end}}
+    </form>
+    {{end}}
+</div>
+{{end}}
+
+{{template "layout" .}}

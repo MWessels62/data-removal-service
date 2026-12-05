@@ -61,10 +61,47 @@ type Engine struct {
 	mu        sync.RWMutex
 	templates map[string]*template.Template
 	subject   string // subject of the custom template, "" = default
+	customLaw string // options.custom_template_law: the law the custom template invokes, "" = unspecified
 }
 
 // CustomName is the template name backed by Options.CustomTemplate.
 const CustomName = "custom"
+
+// The check letters: a request asking a broker only whether it holds anything
+// about you. Each invokes the law that most plausibly binds the broker.
+const (
+	CheckPOPIA   = "access-popia"   // POPIA section 23(1)(a), for South African brokers
+	CheckGDPR    = "access-gdpr"    // GDPR Article 15, for EU brokers
+	CheckGeneric = "access-generic" // no law named, for everyone else
+)
+
+// CheckTemplates lists the check letters, in the order NewEngine loads them.
+var CheckTemplates = []string{CheckPOPIA, CheckGDPR, CheckGeneric}
+
+// IsCheckTemplate reports whether name is one of the check letters.
+func IsCheckTemplate(name string) bool {
+	for _, t := range CheckTemplates {
+		if name == t {
+			return true
+		}
+	}
+	return false
+}
+
+// CheckTemplateFor picks the check letter for a broker from where it operates:
+// POPIA for a broker scoped to South Africa, GDPR for an EU broker, and the
+// letter that names no law for everyone else.
+func CheckTemplateFor(b broker.Broker) string {
+	for _, c := range b.Countries {
+		if strings.EqualFold(strings.TrimSpace(c), "ZA") {
+			return CheckPOPIA
+		}
+	}
+	if strings.EqualFold(strings.TrimSpace(b.Region), "eu") {
+		return CheckGDPR
+	}
+	return CheckGeneric
+}
 
 // NewEngine creates a new template engine
 func NewEngine() (*Engine, error) {
@@ -72,7 +109,7 @@ func NewEngine() (*Engine, error) {
 		templates: make(map[string]*template.Template),
 	}
 
-	templateNames := []string{"gdpr", "ccpa", "generic"}
+	templateNames := append([]string{"gdpr", "ccpa", "generic"}, CheckTemplates...)
 	for _, name := range templateNames {
 		content, err := embeddedTemplates.ReadFile("templates/" + name + ".tmpl")
 		if err != nil {
@@ -136,12 +173,35 @@ func (e *Engine) SetCustom(body string) error {
 	return nil
 }
 
-// UseConfig registers cfg's custom template, if it has one.
+// UseConfig registers cfg's custom template, if it has one, and remembers
+// which law it says it invokes (see CustomLaw).
 func (e *Engine) UseConfig(cfg *config.Config) error {
 	if cfg == nil {
 		return nil
 	}
+	e.mu.Lock()
+	e.customLaw = strings.ToLower(strings.TrimSpace(cfg.Options.CustomTemplateLaw))
+	e.mu.Unlock()
 	return e.SetCustom(cfg.Options.CustomTemplate)
+}
+
+// CustomLaw returns the law the custom template invokes ("popia", "gdpr" or
+// "ccpa"), or "" when the config doesn't say. The evidence report uses it to
+// cite the right law for requests sent with the custom template.
+func (e *Engine) CustomLaw() string {
+	if e == nil {
+		return ""
+	}
+	e.mu.RLock()
+	defer e.mu.RUnlock()
+	return e.customLaw
+}
+
+// RenderCheck renders a check: the same as Render, but always with the
+// minimal profile (name, other names, email), whatever the template asks for.
+// Every check, sent or previewed, goes through here.
+func (e *Engine) RenderCheck(templateName string, profile config.Profile, b broker.Broker) (*Email, error) {
+	return e.Render(templateName, profile.Minimal(), b)
 }
 
 // Render generates an email from a template
@@ -203,6 +263,12 @@ func (e *Engine) getSubject(templateName, brokerName string) string {
 		return "GDPR Data Erasure Request - Article 17 Right to Erasure"
 	case "ccpa":
 		return "CCPA Data Deletion Request - Right to Delete Personal Information"
+	case CheckPOPIA:
+		return "POPIA section 23(1)(a) request: please confirm whether you hold my personal information"
+	case CheckGDPR:
+		return "GDPR Article 15 request: please confirm whether you process my personal data"
+	case CheckGeneric:
+		return "Request: please confirm whether you hold personal information about me"
 	default:
 		return "Personal Data Removal Request"
 	}

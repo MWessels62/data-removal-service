@@ -22,6 +22,7 @@ type approvalPreview struct {
 		From     string `json:"from"`
 		Subject  string `json:"subject"`
 		Body     string `json:"body"`
+		Stage    string `json:"stage,omitempty"` // "check" for a check; empty for a removal request
 	} `json:"emails"`
 }
 
