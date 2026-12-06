@@ -1,0 +1,32 @@
+{{define "content"}}
+<div class="center-stage">
+<div class="max-w-md w-full fade-in-up">
+    <div class="card p-8 space-y-5">
+        <div>
+            <img src="/static/favicon.svg" alt="" class="mb-4" width="48" height="48" style="border-radius: 12px;">
+            <h1 class="font-display text-2xl font-semibold text-primary">Log in to a profile</h1>
+            <p class="text-secondary mt-2">This profile's details are encrypted. Enter its passphrase to open it on this computer until you log out.</p>
+        </div>
+        <form method="POST" action="/login" class="space-y-4">
+            {{.CSRFField}}
+            <input type="hidden" name="redirect" value="{{.Redirect}}">
+            <div>
+                <label for="profile_id" class="label">Profile</label>
+                <select name="profile_id" id="profile_id" class="input" required>
+                    {{range .Locked}}<option value="{{.}}" {{if eq . $.Selected}}selected{{end}}>{{.}}</option>{{end}}
+                </select>
+            </div>
+            <div>
+                <label for="passphrase" class="label">Passphrase</label>
+                <input type="password" name="passphrase" id="passphrase" class="input" autocomplete="current-password" autofocus required>
+            </div>
+            {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
+            <button type="submit" class="btn btn-primary">Log in</button>
+        </form>
+        <p class="text-sm text-muted">There is no recovery: without the passphrase the profile can only be deleted, with <code>delistd profile remove</code>.</p>
+    </div>
+</div>
+</div>
+{{end}}
+
+{{template "layout" .}}

@@ -93,6 +93,37 @@ replies fall back to the shared inbox.
 - The switcher itself is a `<select>` inside a small auto-submitting `<form>` (desktop nav + mobile nav), only rendered when `len(.Profiles) > 1`
 - Background send jobs (`internal/web/job.go`) carry `ProfileID`; `JobManager.GetActive(profileID)` and `.Create(total, profileID)` are profile-scoped, so two profiles can have a send running concurrently without colliding on "job already active"
 
+## Encrypted profiles (`internal/config/sealed.go`)
+
+A profile can be encrypted with a passphrase of its own, so its details (name, emails, address, phone, date of birth, its `mail:` block) are never on disk in plain text. This is for keeping your real details apart from a test profile, or a household member's from yours.
+
+- **Storage.** In `config.yaml` an encrypted profile is just `id:` plus `sealed: enc:p1:<base64(salt || nonce || ciphertext)>`.
+  - The ciphertext is AES-256-GCM over the profile's YAML.
+  - The key is PBKDF2-SHA256 (600,000 rounds) of the passphrase plus this machine's secret. That's the same derivation as passphrase-protected mail passwords, so a copied config can't be opened elsewhere even with the passphrase.
+  - The profile ID is bound in as additional data, so a sealed value moved under another ID won't open.
+  - The minimum passphrase length is 10 characters (`config.MinProfilePassphrase`). There is no recovery.
+- **Unlocking.** `Config.UnlockProfile(id, pass)` keeps only the derived key (and its salt) in process memory, never the passphrase. Later `config.Load` calls in that process open the profile again. `config.LockProfile` / `LockAllProfiles` overwrite the key bytes and forget it.
+- **Locked profiles are invisible.** `Load` moves a profile it can't open into the unexported `Config.locked`, outside `Config.Profiles`. So `GetProfiles`, sends, lists, validation, `auto` and the MCP server never see one.
+  - `GetProfile(id)` returns a `*LockedError`.
+  - `LockedProfileIDs()` lists them for the UI.
+  - `Save` writes locked profiles back exactly as read, and re-encrypts every unlocked one (`NamedProfile.Sealed` non-empty) on every save, with a fresh nonce.
+- **Anything that builds a fresh `Config`** to save over an existing one, instead of copying the loaded one, must call `cfg.CarryLocked(existing)`, or the save drops the locked profiles. `delistd init` and the first-run web setup do. The web handlers copy the loaded config, so they keep them automatically.
+- **CLI.**
+  - `delistd profile add --seal` encrypts before the first save.
+  - `delistd profile seal <id>` / `unseal <id>` add or remove the encryption.
+  - Naming a locked profile with `--profile` asks for its passphrase on the terminal (three tries, nothing echoed), and the key lasts for that run only.
+  - `profile list` shows locked profiles with 🔒.
+  - `profile remove <id>` removes a locked one without the passphrase, after you type its ID.
+- **Web.**
+  - **Log in** (`/login`) unlocks one in the server process and makes it the active profile.
+  - **Log out** (`/logout`) wipes every key and reloads the config from disk, so the opened details leave memory.
+  - The switcher lists locked profiles with 🔒; choosing one goes to the login page.
+  - Add Profile has an "Encrypt this profile" option.
+  - Login attempts are limited to 5 a minute.
+  - With only locked profiles, every page goes to the login page instead of first-run setup.
+- **Unattended runs skip them.** `delistd auto` (and so the OS schedule and in-app automation, which run it) can't ask for a passphrase, so it prints that it skipped each locked profile. Replies for a locked profile's brokers are still filed under its ID, because attribution reads `history.db`.
+- **Not encrypted:** `history.db`. Which brokers a profile wrote to, and their replies, stay readable by your user account only (file mode 0600). Backups of `config.yaml` made before a profile was sealed still hold its details in plain text.
+
 ## Adding a new per-profile data path
 
 If you add a new `history.Store` method or web/CLI code path that reads or writes user-specific data, give it a `profileID` parameter and filter by it - follow the pattern of the existing methods rather than introducing a new scoping mechanism. If the data instead comes from the shared inbox (like broker replies), resolve the owning profile via `ResolveProfileForBroker` rather than using "whatever profile is active right now".

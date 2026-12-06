@@ -19,6 +19,23 @@
 
                 {{template "profile-fields" .}}
 
+                <fieldset class="space-y-3">
+                    <legend class="label">Encryption</legend>
+                    <label class="flex items-start gap-2 text-sm text-secondary">
+                        <input type="checkbox" name="seal" value="1" {{if .Seal}}checked{{end}}>
+                        <span>Encrypt this profile with its own passphrase. Its details are never written to disk unencrypted; you log in to use it, and scheduled runs skip it. There is no recovery if you forget the passphrase.</span>
+                    </label>
+                    <div>
+                        <label for="seal_passphrase" class="label">Passphrase (at least {{.MinPassphrase}} characters)</label>
+                        <input type="password" name="seal_passphrase" id="seal_passphrase" class="input" autocomplete="new-password">
+                        {{with index .Errors "seal_passphrase"}}<p class="text-sm text-error mt-1">{{.}}</p>{{end}}
+                    </div>
+                    <div>
+                        <label for="seal_confirm" class="label">Passphrase again</label>
+                        <input type="password" name="seal_confirm" id="seal_confirm" class="input" autocomplete="new-password">
+                    </div>
+                </fieldset>
+
                 <!-- Navigation -->
                 <div class="flex items-center justify-between pt-6">
                     <a href="/settings" class="btn btn-ghost">

@@ -23,4 +23,4 @@ site=http://localhost:4000 ui=http://localhost:3999
 node "$root/scripts/a11y/scan.mjs" "$chrome" \
   $site/ $site/brokers/ $site/guides/ $site/docs/next/ $site/docs/next/mcp/ $site/authorities/ $site/privacy/ $site/compare/ \
   $ui/ $ui/brokers $ui/pipeline "$ui/pipeline?view=actions" "$ui/pipeline?view=requests" $ui/pipeline/check $ui/pipeline/search \
-  "$ui/pipeline/search?site=truepeoplesearch&error=Not+recorded" $ui/pipeline/advance $ui/history $ui/tasks $ui/settings $ui/automation
+  "$ui/pipeline/search?site=truepeoplesearch&error=Not+recorded" $ui/pipeline/advance $ui/login $ui/history $ui/tasks $ui/settings $ui/automation

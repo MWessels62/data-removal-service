@@ -192,7 +192,7 @@
                 </a>
 
                 <!-- Profile Switcher (hidden entirely for the common single-profile setup) -->
-                {{if gt (len .Profiles) 1}}
+                {{if or (gt (len .Profiles) 1) .LockedProfiles}}
                 <form method="POST" action="/api/profile" class="profile-switcher">
                     {{.CSRFField}}
                     <input type="hidden" name="redirect" value="{{.CurrentPath}}">
@@ -200,8 +200,19 @@
                         {{range .Profiles}}
                         <option value="{{.ID}}" {{if eq .ID $.ActiveProfile.ID}}selected{{end}}>{{.FirstName}} {{.LastName}} ({{.ID}})</option>
                         {{end}}
+                        {{range .LockedProfiles}}
+                        <option value="{{.}}">🔒 {{.}} (log in)</option>
+                        {{end}}
                     </select>
                 </form>
+                {{end}}
+                {{if .LoggedIn}}
+                <form method="POST" action="/logout">
+                    {{.CSRFField}}
+                    <button type="submit" class="btn btn-secondary">Log out</button>
+                </form>
+                {{else if .LockedProfiles}}
+                <a href="/login" class="btn btn-secondary">Log in</a>
                 {{end}}
 
                 <!-- Theme: auto, light or dark -->
@@ -240,7 +251,7 @@
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
                     </button>
                 </div></div>
-                {{if gt (len .Profiles) 1}}
+                {{if or (gt (len .Profiles) 1) .LockedProfiles}}
                 <form method="POST" action="/api/profile" class="profile-switcher mb-2">
                     {{.CSRFField}}
                     <input type="hidden" name="redirect" value="{{.CurrentPath}}">
@@ -248,8 +259,19 @@
                         {{range .Profiles}}
                         <option value="{{.ID}}" {{if eq .ID $.ActiveProfile.ID}}selected{{end}}>{{.FirstName}} {{.LastName}} ({{.ID}})</option>
                         {{end}}
+                        {{range .LockedProfiles}}
+                        <option value="{{.}}">🔒 {{.}} (log in)</option>
+                        {{end}}
                     </select>
                 </form>
+                {{end}}
+                {{if .LoggedIn}}
+                <form method="POST" action="/logout" class="mb-2">
+                    {{.CSRFField}}
+                    <button type="submit" class="btn btn-secondary w-full">Log out</button>
+                </form>
+                {{else if .LockedProfiles}}
+                <a href="/login" class="btn btn-secondary w-full mb-2">Log in</a>
                 {{end}}
                 <a href="/" class="nav-link-mobile {{if eq .Title "Dashboard"}}active{{end}}">Dashboard</a>
                 <a href="/brokers" class="nav-link-mobile {{if eq .Title "Data Brokers"}}active{{end}}">Brokers</a>

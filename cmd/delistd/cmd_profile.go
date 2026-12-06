@@ -24,6 +24,8 @@ sharing one config file, broker database, and inbox.`,
 	cmd.AddCommand(profileAddCmd())
 	cmd.AddCommand(profileEditCmd())
 	cmd.AddCommand(profileRemoveCmd())
+	cmd.AddCommand(profileSealCmd())
+	cmd.AddCommand(profileUnsealCmd())
 
 	return cmd
 }
@@ -39,13 +41,46 @@ func profileListCmd() *cobra.Command {
 }
 
 func profileAddCmd() *cobra.Command {
-	return &cobra.Command{
+	var seal bool
+	cmd := &cobra.Command{
 		Use:   "add",
 		Short: "Add a new named profile",
 		Long: `Interactively add a new named profile to the config file, so you can send
-removal requests, check status, etc. for a second identity via --profile <id>.`,
+removal requests, check status, etc. for a second identity via --profile <id>.
+
+With --seal the profile is encrypted with a passphrase of its own before
+anything is written: its details never reach the disk in plain text. Commands
+that name it with --profile ask for the passphrase; in the web UI you log in.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runProfileAdd()
+			return runProfileAdd(seal)
+		},
+	}
+	cmd.Flags().BoolVar(&seal, "seal", false, "encrypt the profile with its own passphrase")
+	return cmd
+}
+
+func profileSealCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "seal <id>",
+		Short: "Encrypt a profile's details with a passphrase of its own",
+		Long: `Encrypts the profile's details in the config file (AES-256-GCM, with a key
+from the passphrase and this machine). From then on commands that name it ask
+for the passphrase, the web UI asks you to log in to it, and scheduled runs
+skip it. Plain-text copies made before (backups of config.yaml) aren't touched.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runProfileSeal(args[0])
+		},
+	}
+}
+
+func profileUnsealCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "unseal <id>",
+		Short: "Remove the encryption from a profile (its details are stored in plain text again)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runProfileUnseal(args[0])
 		},
 	}
 }
@@ -95,6 +130,9 @@ func runProfileList() error {
 		fmt.Printf("\n%s\n", p.ID)
 		fmt.Printf("  %s <%s>\n", p.FullName(), p.Email)
 	}
+	for _, id := range cfg.LockedProfileIDs() {
+		fmt.Printf("\n%s\n  🔒 encrypted and locked: name it with --profile %s to enter its passphrase\n", id, id)
+	}
 	fmt.Println()
 
 	if len(profiles) == 1 {
@@ -106,7 +144,7 @@ func runProfileList() error {
 	return nil
 }
 
-func runProfileAdd() error {
+func runProfileAdd(seal bool) error {
 	reader := bufio.NewReader(os.Stdin)
 	configPath := resolveConfigPath()
 
@@ -144,16 +182,32 @@ func runProfileAdd() error {
 	np.ZipCode = prompt(reader, "ZIP/Postal code (optional): ")
 	np.Country = promptCountry(reader, "Country (optional)", "")
 	np.Phone = prompt(reader, "Phone number (optional): ")
+	np.DateOfBirth = prompt(reader, "Date of birth, YYYY-MM-DD (optional): ")
 	np.Mail = promptMailOverride(reader, nil)
 
 	cfg.Profiles = append(existingProfiles, np)
+	if seal {
+		// Sealed before the first save, so the details never reach the disk unencrypted.
+		pass, err := askNewProfilePassphrase(id)
+		if err != nil {
+			return err
+		}
+		if err := cfg.SealProfile(id, pass); err != nil {
+			return err
+		}
+	}
 
 	if err := config.Save(configPath, cfg); err != nil {
 		return fmt.Errorf("failed to save config: %w", err)
 	}
 
 	fmt.Println()
-	fmt.Printf("✅ Added profile %q\n", id)
+	if seal {
+		fmt.Printf("✅ Added profile %q, encrypted 🔒\n", id)
+		fmt.Println(sealedHeadsUp)
+	} else {
+		fmt.Printf("✅ Added profile %q\n", id)
+	}
 	fmt.Printf("Use it with: delistd send --profile %s\n", id)
 
 	return nil
@@ -168,6 +222,9 @@ func runProfileEdit(id string) error {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
 
+	if err := unlockIfLocked(cfg, id); err != nil {
+		return err
+	}
 	existing, err := cfg.GetProfile(id)
 	if err != nil {
 		return err
@@ -216,6 +273,22 @@ func runProfileRemove(id string) error {
 	cfg, err := config.Load(configPath)
 	if err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
+	}
+
+	if cfg.IsLocked(id) {
+		// Removing a locked profile needs no passphrase: it is how you get rid
+		// of one whose passphrase is lost.
+		answer := prompt(reader, fmt.Sprintf("Remove the encrypted profile %q? Its details are deleted for good (its send history stays in history.db). Type the profile ID to confirm: ", id))
+		if !strings.EqualFold(strings.TrimSpace(answer), id) {
+			fmt.Println("Cancelled.")
+			return nil
+		}
+		cfg.RemoveLockedProfile(id)
+		if err := config.Save(configPath, cfg); err != nil {
+			return fmt.Errorf("failed to save config: %w", err)
+		}
+		fmt.Printf("✅ Removed profile %q\n", id)
+		return nil
 	}
 
 	profiles := cfg.GetProfiles()
@@ -288,4 +361,63 @@ func promptMailOverride(reader *bufio.Reader, existing *config.MailConfig) *conf
 	e, inbox := promptMailAccount(reader, "", prev)
 	// SES and IMAP-less custom accounts are send-only: replies stay on the shared inbox.
 	return &config.MailConfig{Email: &e, Inbox: inbox}
+}
+
+func runProfileSeal(id string) error {
+	configPath := resolveConfigPath()
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return fmt.Errorf("failed to load config: %w", err)
+	}
+	if cfg.IsLocked(id) {
+		return fmt.Errorf("profile %q is already encrypted", id)
+	}
+	if _, err := cfg.GetProfile(id); err != nil {
+		return err
+	}
+	if cfg.IsSealed(id) {
+		return fmt.Errorf("profile %q is already encrypted", id)
+	}
+	pass, err := askNewProfilePassphrase(id)
+	if err != nil {
+		return err
+	}
+	if err := cfg.SealProfile(id, pass); err != nil {
+		return err
+	}
+	if err := config.Save(configPath, cfg); err != nil {
+		return fmt.Errorf("failed to save config: %w", err)
+	}
+	fmt.Printf("✅ Profile %q is encrypted 🔒\n", id)
+	fmt.Println(sealedHeadsUp)
+	fmt.Println("Copies of config.yaml made before now (backups) still hold the details in plain text; delete them if you don't need them.")
+	return nil
+}
+
+func runProfileUnseal(id string) error {
+	reader := bufio.NewReader(os.Stdin)
+	configPath := resolveConfigPath()
+	cfg, err := config.Load(configPath)
+	if err != nil {
+		return fmt.Errorf("failed to load config: %w", err)
+	}
+	if err := unlockIfLocked(cfg, id); err != nil {
+		return err
+	}
+	if !cfg.IsSealed(id) {
+		return fmt.Errorf("profile %q isn't encrypted", id)
+	}
+	answer := prompt(reader, fmt.Sprintf("Store profile %q's details in plain text again? Type 'yes' to confirm: ", id))
+	if strings.ToLower(strings.TrimSpace(answer)) != "yes" {
+		fmt.Println("Cancelled.")
+		return nil
+	}
+	if err := cfg.UnsealProfile(id); err != nil {
+		return err
+	}
+	if err := config.Save(configPath, cfg); err != nil {
+		return fmt.Errorf("failed to save config: %w", err)
+	}
+	fmt.Printf("✅ Profile %q is no longer encrypted\n", id)
+	return nil
 }

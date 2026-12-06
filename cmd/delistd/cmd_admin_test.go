@@ -90,7 +90,7 @@ func TestProfileLifecycle(t *testing.T) {
 	mustContain(t, out, "default", "spouse", "Jane Doe <jane@example.com>", "Use --profile <id>")
 
 	// Add a third profile with its own Fastmail account.
-	out, err = e.run(t, lines("Kid One!", "Kim", "", "Doe", "kim@example.com", "", "", "", "", "", "",
+	out, err = e.run(t, lines("Kid One!", "Kim", "", "Doe", "kim@example.com", "", "", "", "", "", "", "",
 		"y", "3", "kim@fastmail.example", "app-pw"), "profile", "add")
 	if err != nil {
 		t.Fatalf("profile add: %v\n%s", err, out)

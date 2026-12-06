@@ -3,6 +3,7 @@ package web
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -24,6 +25,11 @@ func (s *Server) handleAPISwitchProfile(w http.ResponseWriter, r *http.Request) 
 	}
 
 	id := r.FormValue("profile_id")
+	if cfg := s.getConfig(); cfg != nil && cfg.IsLocked(id) {
+		// An encrypted profile: log in to it first.
+		http.Redirect(w, r, "/login?profile="+url.QueryEscape(id)+"&redirect="+url.QueryEscape(safeRedirect(r.FormValue("redirect"))), http.StatusSeeOther)
+		return
+	}
 	if cfg := s.getConfig(); cfg != nil {
 		for _, p := range cfg.GetProfiles() {
 			if p.ID == id {
@@ -174,13 +180,25 @@ func (s *Server) handleSettingsProfileNew(w http.ResponseWriter, r *http.Request
 		for k, v := range mailErrors {
 			errors[k] = v
 		}
+		seal := r.PostForm.Get("seal") == "1"
+		pass := r.PostForm.Get("seal_passphrase")
+		if seal {
+			switch {
+			case len([]rune(pass)) < config.MinProfilePassphrase:
+				errors["seal_passphrase"] = fmt.Sprintf("Use at least %d characters.", config.MinProfilePassphrase)
+			case pass != r.PostForm.Get("seal_confirm"):
+				errors["seal_passphrase"] = "The two passphrases don't match."
+			}
+		}
 
 		if len(errors) > 0 {
 			s.renderWithCSRF(w, r, "settings/profile-new.html", map[string]interface{}{
-				"Title":   "Add Profile",
-				"Profile": profile,
-				"Errors":  errors,
-				"Mail":    mailView,
+				"Title":         "Add Profile",
+				"Profile":       profile,
+				"Errors":        errors,
+				"Mail":          mailView,
+				"Seal":          seal,
+				"MinPassphrase": config.MinProfilePassphrase,
 			})
 			return
 		}
@@ -191,11 +209,27 @@ func (s *Server) handleSettingsProfileNew(w http.ResponseWriter, r *http.Request
 		}
 		newCfg := *cfg
 		existing := cfg.GetProfiles()
+		id := config.SlugifyProfileID(profile.FirstName, profile.LastName, existing)
+		for _, locked := range cfg.LockedProfileIDs() {
+			if strings.EqualFold(locked, id) {
+				id += "-2"
+			}
+		}
 		newCfg.Profiles = append(append([]config.NamedProfile{}, existing...), config.NamedProfile{
-			ID:      config.SlugifyProfileID(profile.FirstName, profile.LastName, existing),
+			ID:      id,
 			Profile: profile,
 			Mail:    mail,
 		})
+		if seal {
+			// Sealed before the first save: the details never reach the disk unencrypted.
+			if err := newCfg.SealProfile(id, pass); err != nil {
+				s.renderWithCSRF(w, r, "settings/profile-new.html", map[string]interface{}{
+					"Title": "Add Profile", "Profile": profile, "Mail": mailView, "Seal": seal,
+					"MinPassphrase": config.MinProfilePassphrase, "Errors": map[string]string{"seal_passphrase": err.Error()},
+				})
+				return
+			}
+		}
 
 		if err := s.saveConfig(&newCfg); err != nil {
 			s.renderWithCSRF(w, r, "settings/profile-new.html", map[string]interface{}{
@@ -203,20 +237,25 @@ func (s *Server) handleSettingsProfileNew(w http.ResponseWriter, r *http.Request
 				"Profile": profile,
 				"Errors":  map[string]string{"_": "Failed to save configuration: " + err.Error()},
 				"Mail":    mailView,
+				"Seal":    seal, "MinPassphrase": config.MinProfilePassphrase,
 			})
 			return
 		}
 		s.config.Store(&newCfg)
+		if seal {
+			setActiveProfileCookie(w, id) // you're logged in to it until you log out
+		}
 
 		http.Redirect(w, r, "/settings", http.StatusSeeOther)
 		return
 	}
 
 	s.renderWithCSRF(w, r, "settings/profile-new.html", map[string]interface{}{
-		"Title":   "Add Profile",
-		"Profile": config.Profile{},
-		"Errors":  map[string]string{},
-		"Mail":    mailOverrideView(nil),
+		"MinPassphrase": config.MinProfilePassphrase,
+		"Title":         "Add Profile",
+		"Profile":       config.Profile{},
+		"Errors":        map[string]string{},
+		"Mail":          mailOverrideView(nil),
 	})
 }
 

@@ -24,7 +24,12 @@ var version = "dev"
 
 // resolveProfile applies --profile; optional with a single profile, required
 // with several.
+// An encrypted profile named with --profile is unlocked for this run by
+// asking its passphrase on the terminal.
 func resolveProfile(cfg *config.Config) (config.NamedProfile, error) {
+	if err := unlockIfLocked(cfg, profileFlag); err != nil {
+		return config.NamedProfile{}, err
+	}
 	return cfg.GetProfile(profileFlag)
 }
 

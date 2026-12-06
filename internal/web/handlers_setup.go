@@ -248,6 +248,8 @@ func (s *Server) handleSetupComplete(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		cfg = &updated
+	} else {
+		cfg.CarryLocked(cur) // a fresh setup keeps any encrypted profile as it is
 	}
 	cfg.Email = session.Email
 	cfg.Options.SendMode = ""

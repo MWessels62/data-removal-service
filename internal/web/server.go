@@ -393,6 +393,7 @@ func (s *Server) setupRouter() *chi.Mux {
 	r.Use(middleware.Recoverer)
 	r.Use(s.reloadConfigOnChange)
 	r.Use(s.requireUnlock)
+	r.Use(s.requireLogin)
 	r.Use(middleware.Compress(5))
 	r.Use(s.requireAllowedHost)
 	r.Use(securityHeaders)
@@ -426,6 +427,9 @@ func (s *Server) setupRouter() *chi.Mux {
 	r.Post("/settings/options", s.handleSettingsOptions)
 	r.Post("/settings/automation", s.handleSettingsAutomation)
 	r.Post("/settings/brokers/update", s.handleSettingsBrokersUpdate)
+	r.Get("/login", s.handleLogin)
+	r.Post("/login", s.handleLogin)
+	r.Post("/logout", s.handleLogout)
 	r.Get("/settings/profiles/new", s.handleSettingsProfileNew)
 	r.Post("/settings/profiles/new", s.handleSettingsProfileNew)
 	r.Get("/settings/profiles/{profileID}/edit", s.handleSettingsProfileEdit)
@@ -986,9 +990,13 @@ func (s *Server) renderWithCSRF(w http.ResponseWriter, r *http.Request, name str
 	data["CurrentPath"] = r.URL.Path
 	data["Version"] = Version
 	data["UpgradeNotice"] = s.upgradeNotice()
+	data["LockedProfiles"] = []string{}
+	data["LoggedIn"] = false
 	if cfg := s.getConfig(); cfg != nil {
 		data["Profiles"] = cfg.GetProfiles()
 		data["ActiveProfile"] = s.activeProfile(r)
+		data["LockedProfiles"] = cfg.LockedProfileIDs()
+		data["LoggedIn"] = hasOpenSealed(cfg)
 	}
 
 	tmpl, ok := s.templates[name]

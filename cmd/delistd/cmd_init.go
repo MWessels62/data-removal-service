@@ -149,6 +149,7 @@ func runInit() error {
 	// keep profiles added via `profile add` (and the primary one's mail
 	// override); only the primary profile's fields were just entered
 	cfg.Profiles = append([]config.NamedProfile(nil), existing.GetProfiles()...)
+	cfg.CarryLocked(&existing) // encrypted profiles stay as they are
 	for i := range cfg.Profiles {
 		if strings.EqualFold(cfg.Profiles[i].ID, prev.ID) {
 			cfg.Profiles[i].Profile = me

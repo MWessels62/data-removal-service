@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/history"
 )
 
@@ -41,6 +42,13 @@ func main() {
 	dir := filepath.Join(os.Args[1], ".eraser")
 	must(os.MkdirAll(dir, 0o700))
 	must(os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(cfg), 0o600))
+	// An encrypted profile, locked in the server, so the scan sees the
+	// switcher's locked entry, the Log in button and the login page.
+	c, err := config.Load(filepath.Join(dir, "config.yaml"))
+	must(err)
+	c.Profiles = append(c.Profiles, config.NamedProfile{ID: "private", Profile: config.Profile{FirstName: "Jane", LastName: "Private", Email: "jane.private@example.com"}})
+	must(c.SealProfile("private", "a fictional passphrase"))
+	must(config.Save(filepath.Join(dir, "config.yaml"), c))
 	s, err := history.NewStore(filepath.Join(dir, "history.db"))
 	must(err)
 	defer func() { must(s.Close()) }()

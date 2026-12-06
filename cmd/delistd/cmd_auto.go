@@ -171,6 +171,9 @@ func autoCycle(cfgPath string, start time.Time) error {
 			}
 		}
 		profileFlag, sendStage = saved, savedStage
+		for _, id := range cfg.LockedProfileIDs() {
+			fmt.Printf("🔒 Skipping profile %q: it's encrypted, and a scheduled run can't ask for its passphrase.\n", id)
+		}
 	}
 
 	if len(cfg.ConfiguredInboxes()) > 0 {

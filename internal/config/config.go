@@ -47,6 +47,11 @@ type Config struct {
 	Inbox               InboxConfig `yaml:"inbox,omitempty"`
 	Pipeline            Pipeline    `yaml:"pipeline,omitempty"`
 	Schedule            Schedule    `yaml:"schedule,omitempty"`
+
+	// locked holds encrypted profiles this process hasn't unlocked. They are
+	// kept out of Profiles, so nothing can send for, list or overwrite them,
+	// and Save writes them back unchanged. See sealed.go.
+	locked []NamedProfile
 }
 
 // Schedule is the in-app fallback for automated cycles when the OS scheduler
@@ -67,6 +72,10 @@ type NamedProfile struct {
 	// Mail overrides the shared email:/inbox: blocks for this profile only
 	// (see EmailForProfile/InboxForProfile). nil = use the shared blocks.
 	Mail *MailConfig `yaml:"mail,omitempty"`
+	// Sealed is the encrypted form of everything above but the ID, for a
+	// profile protected by its own passphrase (see sealed.go). On an unlocked
+	// profile it only marks it as one to encrypt again on Save.
+	Sealed string `yaml:"sealed,omitempty"`
 }
 
 // MailConfig holds one profile's email/inbox overrides. Either field may be
@@ -167,6 +176,9 @@ func (c *Config) GetProfile(id string) (NamedProfile, error) {
 		if strings.EqualFold(p.ID, id) {
 			return p, nil
 		}
+	}
+	if c.IsLocked(id) {
+		return NamedProfile{}, &LockedError{ID: id}
 	}
 	return NamedProfile{}, fmt.Errorf("no profile %q configured (available: %s)", id, strings.Join(profileIDs(profiles), ", "))
 }
@@ -528,6 +540,11 @@ func Load(path string) (*Config, error) {
 	if err := yaml.Unmarshal(data, &cfg); err != nil {
 		return nil, fmt.Errorf("failed to parse config file: %w", err)
 	}
+	// Encrypted profiles: open the ones unlocked in this process, set the
+	// rest aside. Done first, so nothing below ever sees a locked profile.
+	if err := cfg.openSealedProfiles(); err != nil {
+		return nil, err
+	}
 
 	if cfg.Options.Template == "" {
 		// Fork default is gdpr, not upstream's generic - see EU-NOTES.md.
@@ -706,6 +723,11 @@ func Save(path string, cfg *Config) error {
 		return nil
 	}); err != nil {
 		return fmt.Errorf("failed to protect passwords: %w", err)
+	}
+	// After the passwords: a sealed profile's mail passwords go into its
+	// ciphertext already encrypted.
+	if err := out.sealProfiles(); err != nil {
+		return fmt.Errorf("failed to protect encrypted profiles: %w", err)
 	}
 	data, err := yaml.Marshal(out)
 	if err != nil {
