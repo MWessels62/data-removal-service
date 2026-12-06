@@ -4,7 +4,7 @@
   "type": "module",
   "description": "axe-core accessibility scan of the website and the web UI",
   "dependencies": {
-    "axe-core": "^4.14.0",
-    "puppeteer-core": "^25.17.0"
+    "axe-core": "^4.14.1",
+    "puppeteer-core": "^25.19.0"
   }
 }
