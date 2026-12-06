@@ -14,6 +14,7 @@ jobs:
     # Not gated on workflow_run.event: Dependabot branches run CI as 'push'.
     # The reusable workflow's author check is the real gate.
     if: >-
+      github.repository == 'drumandbytes/delistd' &&
       github.event.workflow_run.conclusion == 'success' &&
       (github.event.workflow_run.actor.login == 'dependabot[bot]' ||
        github.event.workflow_run.actor.login == 'dnb-robot[bot]')

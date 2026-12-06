@@ -17,7 +17,8 @@ permissions:
 
 jobs:
   release:
-    if: github.event_name == 'push'
+    # Upstream only: needs drumandbytes' secrets/accounts, so forks skip it.
+    if: github.repository == 'drumandbytes/delistd' && github.event_name == 'push'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -59,7 +60,7 @@ jobs:
     name: Smoke test ${{ matrix.suffix }}
     needs: release
     # A manual run skips the release job; a failed release has nothing to test.
-    if: ${{ !cancelled() && needs.release.result != 'failure' }}
+    if: ${{ !cancelled() && github.repository == 'drumandbytes/delistd' && needs.release.result != 'failure' }}
     permissions:
       contents: read
     strategy:
@@ -94,7 +95,8 @@ jobs:
   # commit. Runs beside the GoReleaser job; a failure here leaves the binaries
   # and the GitHub release as they are.
   docker:
-    if: github.event_name == 'push'
+    # Upstream only: needs drumandbytes' secrets/accounts, so forks skip it.
+    if: github.repository == 'drumandbytes/delistd' && github.event_name == 'push'
     permissions:
       contents: read
       packages: write
@@ -157,7 +159,7 @@ jobs:
     name: Smoke test image ${{ matrix.platform }}
     needs: docker
     # A manual run skips the docker job; a failed build has nothing to test.
-    if: ${{ !cancelled() && needs.docker.result != 'failure' }}
+    if: ${{ !cancelled() && github.repository == 'drumandbytes/delistd' && needs.docker.result != 'failure' }}
     permissions:
       contents: read
     strategy:

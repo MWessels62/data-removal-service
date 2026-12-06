@@ -10,6 +10,8 @@ permissions:
 
 jobs:
   release-please:
+    # Upstream only: needs drumandbytes' secrets/accounts, so forks skip it.
+    if: github.repository == 'drumandbytes/delistd'
     uses: drumandbytes/reusable-actions/.github/workflows/release-please.yml@v1
     secrets:
       DNB_ROBOT_CLIENT_ID: ${{ secrets.DNB_ROBOT_CLIENT_ID }}

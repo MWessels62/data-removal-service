@@ -30,6 +30,8 @@ permissions:
 
 jobs:
   deploy:
+    # Upstream only: needs drumandbytes' secrets/accounts, so forks skip it.
+    if: github.repository == 'drumandbytes/delistd'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

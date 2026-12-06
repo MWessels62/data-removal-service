@@ -17,6 +17,8 @@ permissions:
 
 jobs:
   coverage:
+    # Upstream only: needs drumandbytes' secrets/accounts, so forks skip it.
+    if: github.repository == 'drumandbytes/delistd'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
