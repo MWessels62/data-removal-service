@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/email"
 	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/drumandbytes/delistd/internal/inbox"
@@ -122,8 +123,18 @@ func (s *Service) sendEmail(ctx context.Context, batchID, brokerID string, stage
 	if err != nil {
 		return nil, err
 	}
+	// A check goes once, then again only when it is due a reminder or a
+	// re-check (history.DueChecks), as it does from the CLI and web UI.
+	var opts email.RequestOptions
 	if stage == history.StageCheck && !last[b.ID].IsZero() {
-		return map[string]any{"sent": false, "skipped": "already checked"}, nil
+		due, dueOpts, err := s.checkDue(p.Config, p.Profile.ID, b.ID)
+		if err != nil {
+			return nil, err
+		}
+		if due.Kind != history.DueReminder && due.Kind != history.DueRecheck {
+			return map[string]any{"sent": false, "skipped": "already checked"}, nil
+		}
+		opts = dueOpts
 	}
 	if stage == history.StageRemove && !last[b.ID].IsZero() && time.Since(last[b.ID]) < history.ResendCooldown {
 		return map[string]any{"sent": false, "skipped": "cooldown"}, nil
@@ -180,7 +191,7 @@ func (s *Service) sendEmail(ctx context.Context, batchID, brokerID string, stage
 	if stage == history.StageCheck {
 		tmpl = template.CheckTemplateFor(b)
 	}
-	record, err := email.SendRequest(ctx, sender, engine, stage, tmpl, p.Profile, ec.From, b)
+	record, err := email.SendRequestWith(ctx, sender, engine, stage, tmpl, p.Profile, ec.From, b, opts)
 	p.LastSend = time.Now()
 	if err != nil {
 		return nil, err
@@ -191,6 +202,9 @@ func (s *Service) sendEmail(ctx context.Context, batchID, brokerID string, stage
 	state, note := "submitted", "SMTP accepted the removal request; awaiting the broker's reply."
 	if stage == history.StageCheck {
 		note = "SMTP accepted the check; awaiting the broker's reply."
+		if !opts.ReminderOf.IsZero() {
+			note = "SMTP accepted the reminder for the unanswered check; awaiting the broker's reply."
+		}
 	}
 	if record.Status != history.StatusSent {
 		state, note = "unknown", "Email delivery is uncertain. Review before retrying."
@@ -199,4 +213,24 @@ func (s *Service) sendEmail(ctx context.Context, batchID, brokerID string, stage
 		return nil, err
 	}
 	return map[string]any{"sent": record.Status == history.StatusSent, "outcome": state, "note": note, "action_key": key}, nil
+}
+
+// checkDue is the broker's due check item and the letter options it calls
+// for: the reminder wording when a reminder is due.
+func (s *Service) checkDue(cfg *config.Config, profileID, brokerID string) (history.Due, email.RequestOptions, error) {
+	due, err := s.store.DueChecks(profileID, history.DueSettings{
+		SilenceDays:  cfg.Options.CheckSilenceDays,
+		NotFoundDays: cfg.Options.RecheckNotFoundDays(),
+		NoDataDays:   cfg.Options.RecheckNoDataDays(),
+		Reminders:    cfg.Options.CheckReminderOn(),
+	}, time.Now())
+	if err != nil {
+		return history.Due{}, email.RequestOptions{}, err
+	}
+	d := history.DueByBroker(due)[brokerID]
+	var opts email.RequestOptions
+	if d.Kind == history.DueReminder {
+		opts.ReminderOf = d.Since
+	}
+	return d, opts, nil
 }

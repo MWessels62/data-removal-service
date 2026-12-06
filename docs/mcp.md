@@ -117,7 +117,7 @@ form state live only for the current browser session.
 | `prepare_batch`, `begin_batch`, `end_batch` | Preview explicit work, start it once approved in Delistd, and revoke authorization. |
 | `scan_inbox` | Read the configured inbox and classify replies for the selected owner; never archive or open links. |
 | `send_request` | Send one reviewed email through the existing sender, respecting manual mode, dry-run, cooldown, daily cap, and rate limit. |
-| `send_check` | Send one reviewed check (the letter that only asks whether the broker holds anything, with the profile's name and email and nothing else). Prepare it under `check_broker_ids` in `prepare_batch`; the approval page labels it. A check is sent once. |
+| `send_check` | Send one reviewed check (the letter that only asks whether the broker holds anything, with the profile's name and email and nothing else). Prepare it under `check_broker_ids` in `prepare_batch`; the approval page labels it. A check is sent once, and again only when it is due a reminder (sent with the reminder wording) or a re-check; the preview marks those with `due`. |
 | `open_task`, `observe_page`, `get_screenshot` | Open an approved form/link and inspect the persistent browser. Opening a confirmation URL can itself perform an action. |
 | `browser_action` | `fill` a text field, choose a select option by value/text, set a checkbox/radio using `true`/`false`, or `click` a current control. No arbitrary JavaScript or selectors. |
 | `record_result` | Save `progress`, `submitted`, `needs_user`, or `unknown` with evidence against the existing task. |

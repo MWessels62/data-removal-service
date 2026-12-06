@@ -144,7 +144,7 @@ A check that goes unanswered, or an answer that gets old, becomes a due item. Du
 | Re-check | The latest request ended No data held more than `recheck_days.no_data` (180) days ago, or Not found more than `recheck_days.not_found` (90) days ago | The next `send --stage check` sends a new check, for brokers in your country's scope; name others with `--broker` |
 | Search again | The same, for a site you searched yourself | You search it again and record it with `mark-checked`, or on **Search sites** |
 
-Ages run from when the request was sent. `delistd pipeline` lists the due items under "Due in the check step", the Pipeline page lists them under Action Required, the Run check page ticks the brokers due a reminder or a re-check and shows the reminder's wording, and Search sites marks the sites due a new search. The agent's `send_check` sends the plain check, not the reminder wording.
+Ages run from when the request was sent. `delistd pipeline` lists the due items under "Due in the check step", the Pipeline page lists them under Action Required, the Run check page ticks the brokers due a reminder or a re-check and shows the reminder's wording, and Search sites marks the sites due a new search. The agent's `send_check` follows the same rules: a broker already checked is sent another only when it is due a reminder or a re-check, a reminder goes out with the reminder wording, and the batch preview shows that letter with `due` set.
 
 With `flow: check_first`, `delistd auto` (and so the OS schedule and the web UI's automation) runs the check step instead of sending removal requests to everyone:
 

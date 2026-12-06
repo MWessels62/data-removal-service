@@ -10,6 +10,7 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/email"
 	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/drumandbytes/delistd/internal/template"
 )
@@ -98,13 +99,22 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 		if _, ok := plan.Checks[id]; ok {
 			continue
 		}
-		// The preview is the letter that will be sent: minimal profile.
-		mail, err := engine.RenderCheck(template.CheckTemplateFor(*b), p.Profile, *b)
+		// The preview is the letter that will be sent: minimal profile, and the
+		// reminder wording when the broker is due a reminder.
+		due, opts, err := s.checkDue(cfg, p.ID, id)
+		if err != nil {
+			return nil, err
+		}
+		mail, err := email.RenderRequest(engine, history.StageCheck, template.CheckTemplateFor(*b), p.Profile, *b, opts)
 		if err != nil {
 			return nil, err
 		}
 		plan.Checks[id] = *b
-		drafts = append(drafts, map[string]any{"broker_id": id, "stage": "check", "to": b.Email, "from": cfg.EmailForProfile(p).From, "subject": mail.Subject, "body": mail.Body})
+		draft := map[string]any{"broker_id": id, "stage": "check", "to": b.Email, "from": cfg.EmailForProfile(p).From, "subject": mail.Subject, "body": mail.Body}
+		if due.Kind != "" {
+			draft["due"] = string(due.Kind)
+		}
+		drafts = append(drafts, draft)
 	}
 	// previews hold profile data and this process is long-lived: expire and cap them
 	for id, old := range s.plans {

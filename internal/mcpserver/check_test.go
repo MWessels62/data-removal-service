@@ -2,8 +2,10 @@ package mcpserver
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/history"
@@ -116,5 +118,42 @@ func TestStatusListsReadyForRemoval(t *testing.T) {
 	}
 	if ids, _ := out["ready_for_removal"].([]string); len(ids) != 1 || ids[0] != "one" {
 		t.Fatalf("get_status ready_for_removal = %v", out["ready_for_removal"])
+	}
+}
+
+// send_check sends a check that is due a reminder, as the reminder, and the
+// batch preview shows that wording. After the reminder it waits again.
+func TestSendCheckSendsTheDueReminder(t *testing.T) {
+	s, rl := sendingService(t)
+	ctx := context.Background()
+	first := time.Now().AddDate(0, 0, -40)
+	if err := s.store.Add(&history.Record{ProfileID: "alice", BrokerID: "one", BrokerName: "one", Email: "one@example.test",
+		Template: template.CheckGDPR, Status: history.StatusSent, SentAt: first, SentMethod: "smtp", Stage: history.StageCheck}); err != nil {
+		t.Fatal(err)
+	}
+
+	preview, err := s.prepare(ctx, prepareInput{CheckBrokerIDs: []string{"one"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(preview)
+	if !strings.Contains(string(raw), `"due":"reminder"`) || !strings.Contains(string(raw), `"subject":"Reminder: `) {
+		t.Errorf("the preview doesn't show the reminder: %s", raw)
+	}
+
+	id := beginTestBatch(t, s, prepareInput{CheckBrokerIDs: []string{"one"}})
+	out, err := s.sendCheck(ctx, checkInput{BatchID: id, BrokerID: "one"})
+	if err != nil || out["sent"] != true || !strings.Contains(out["note"].(string), "reminder") {
+		t.Fatalf("send_check: %v %v", out, err)
+	}
+	msgs := rl.Messages()
+	if len(msgs) != 1 || !strings.Contains(msgs[0], "Subject: Reminder: ") || !strings.Contains(msgs[0], first.Format("2 January 2006")) || strings.Contains(msgs[0], "1 Test Street") {
+		t.Fatalf("sent %d message(s): %v", len(msgs), msgs)
+	}
+
+	s.endBatch()
+	id = beginTestBatch(t, s, prepareInput{CheckBrokerIDs: []string{"one"}})
+	if out, err := s.sendCheck(ctx, checkInput{BatchID: id, BrokerID: "one"}); err != nil || out["skipped"] != "already checked" {
+		t.Fatalf("a second reminder: %v %v", out, err)
 	}
 }
