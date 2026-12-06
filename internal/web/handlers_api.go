@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -215,6 +216,35 @@ func (s *Server) handleAPIResponseReviewed(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	http.Redirect(w, r, "/tasks", http.StatusFound)
+}
+
+// handleAPIResponseAccept is a person agreeing with a reviewed reply: the
+// request it answered moves to the status its classification means, and the
+// reply leaves Needs Review. The web side of `delistd review --accept`.
+func (s *Server) handleAPIResponseAccept(w http.ResponseWriter, r *http.Request) {
+	var responseID int64
+	if _, err := fmt.Sscanf(chi.URLParam(r, "responseID"), "%d", &responseID); err != nil {
+		http.Error(w, "Response not found", http.StatusNotFound)
+		return
+	}
+	if s.historyStore == nil {
+		http.Error(w, "Database not available", http.StatusInternalServerError)
+		return
+	}
+	plan, err := inbox.AcceptReview(s.historyStore, s.activeProfile(r).ID, responseID)
+	if err != nil {
+		if plan.Reply == nil {
+			http.Error(w, "Response not found", http.StatusNotFound)
+			return
+		}
+		http.Error(w, "Failed to apply the review: "+err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if r.Header.Get("HX-Request") == "true" {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	http.Redirect(w, r, "/pipeline?view=requests&q="+url.QueryEscape(plan.Reply.BrokerName), http.StatusSeeOther)
 }
 
 func (s *Server) handleAPIInboxScan(w http.ResponseWriter, r *http.Request) {

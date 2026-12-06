@@ -12,17 +12,33 @@
                 <p class="text-secondary mt-1">{{.Response.BrokerName}}</p>
             </div>
         </div>
-        {{if .Response.NeedsReview}}
-        <form action="/api/pipeline/responses/{{.Response.ID}}/reviewed" method="POST">
-            <button type="submit" class="btn btn-primary">
-                <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
-                </svg>
-                Mark Reviewed
-            </button>
-        </form>
+        {{if or .AcceptLabel .Response.NeedsReview}}
+        <div class="flex flex-wrap items-center gap-3">
+            {{if .AcceptLabel}}
+            <form action="/api/pipeline/responses/{{.Response.ID}}/accept" method="POST">
+                {{.CSRFField}}
+                <button type="submit" class="btn {{if .Response.NeedsReview}}btn-primary{{else}}btn-secondary{{end}}">
+                    <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                    </svg>
+                    Accept: {{.AcceptLabel}}
+                </button>
+            </form>
+            {{end}}
+            {{if .Response.NeedsReview}}
+            <form action="/api/pipeline/responses/{{.Response.ID}}/reviewed" method="POST">
+                {{.CSRFField}}
+                <button type="submit" class="btn {{if .AcceptLabel}}btn-secondary{{else}}btn-primary{{end}}">{{if .AcceptLabel}}Dismiss, keep status{{else}}Mark Reviewed{{end}}</button>
+            </form>
+            {{end}}
+        </div>
         {{end}}
     </div>
+    {{if .AcceptLabel}}
+    <div class="alert alert-info">
+        <strong>Accept</strong> agrees with this reading of the reply: {{.Response.BrokerName}}'s latest {{if eq .AcceptStep "Check"}}check{{else}}removal request{{end}} moves to <strong>{{.AcceptLabel}}</strong>, recorded as your decision{{if .Response.NeedsReview}}, and the reply leaves Needs Review. <strong>Dismiss</strong> only takes it off Needs Review{{end}}.
+    </div>
+    {{end}}
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div class="lg:col-span-2 card p-6">

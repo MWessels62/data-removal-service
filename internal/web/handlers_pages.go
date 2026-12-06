@@ -9,6 +9,7 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/evidence"
 	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/drumandbytes/delistd/internal/inbox"
 	"github.com/go-chi/chi/v5"
 )
 
@@ -143,10 +144,15 @@ func (s *Server) handleResponseReview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Response not found", http.StatusNotFound)
 		return
 	}
-	s.renderWithCSRF(w, r, "response-review.html", map[string]interface{}{
-		"Title":    "Review Response",
-		"Response": response,
-	})
+	data := map[string]interface{}{"Title": "Review Response", "Response": response}
+	// Say what Accept would do before anyone presses it. It's offered for
+	// any reply whose reading settles a status, reviewed or not, so a reply
+	// marked reviewed before Accept existed can still be applied.
+	if plan, err := inbox.PlanReview(s.historyStore, s.activeProfile(r).ID, responseID); err == nil && plan.OK {
+		data["AcceptLabel"] = pipelineLabel(string(plan.Status))
+		data["AcceptStep"] = stepLabel(plan.Stage)
+	}
+	s.renderWithCSRF(w, r, "response-review.html", data)
 }
 
 func (s *Server) handleForms(w http.ResponseWriter, r *http.Request) {

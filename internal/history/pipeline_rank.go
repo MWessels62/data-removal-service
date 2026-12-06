@@ -56,6 +56,16 @@ func (s *Store) UpdatePipelineStatusBy(profileID, brokerID string, status Pipeli
 	return s.setPipelineStatus(profileID, brokerID, status, true, actor)
 }
 
+// OverridePipelineStatusForStage is OverridePipelineStatus for the latest row
+// of one step: a person accepting a reviewed reply moves the request it
+// answered, a check or a removal request.
+func (s *Store) OverridePipelineStatusForStage(profileID, brokerID string, stage Stage, status PipelineStatus) error {
+	if stage == "" {
+		stage = StageRemove
+	}
+	return s.setPipelineStatusIn(profileID, brokerID, stage, status, false, "human")
+}
+
 // OverridePipelineStatus is for a person's explicit decision in the UI.
 func (s *Store) OverridePipelineStatus(profileID, brokerID string, status PipelineStatus) error {
 	return s.setPipelineStatus(profileID, brokerID, status, false, "human")

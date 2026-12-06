@@ -22,6 +22,7 @@ go test ./...
 ./delistd send --stage check            # Step 1: ask the brokers scoped to your country whether they hold anything (name and email only)
 ./delistd mark-checked [<id> --found <link> | --not-found | --blocked]  # Step 1 for people-search sites: record your own search of the site
 ./delistd advance                       # Step 2 for the brokers that said yes: review, then send their removal requests
+./delistd review [--accept <id> | --dismiss <id>]  # replies waiting under Needs Review: accept moves the broker, dismiss changes nothing
 ./delistd add-broker
 ./delistd mark-bounced <broker-id>...   # correct the record when an email actually bounced
 ./delistd cleanup-bounces               # find + clear bounced broker emails
@@ -119,6 +120,12 @@ A reply is read as an answer to the newest request sent before it arrived, so a 
 | `no_data_held` | No data held |
 | `rejected` | Rejected |
 | anything flagged for review, `pending`, `unknown` | stays where it was; the reply waits under Needs Review |
+
+A reply flagged for review moves nothing until you decide. On its Review page (or with `delistd review`) choose:
+- **Accept** agrees with the reply's reading. The broker's latest request in the step the reply answered moves to that status (for example No data held, Ready for removal or Rejected), recorded as your decision (`pipeline_set_by: human` in the export), and the reply leaves Needs Review. It applies even when a newer request has gone out since the reply, which the automatic path never does. The page says what it will move before you press it.
+- **Dismiss** takes the reply off Needs Review and changes nothing else.
+
+Replies that settle nothing (acknowledgements, unknown, bounces) only offer Mark Reviewed.
 
 Brokers at Ready for Removal or Check needs you are listed under Action Required, and `delistd pipeline` prints the Ready for Removal brokers with the `send --broker` command for them. A rescan (`monitor --reclassify`, or Reclassify in the Pipeline) re-reads each reply the same way. The check patterns are deliberately narrow and were written before any real replies were collected; widen them in `internal/inbox/classifier_check.go` from real replies.
 

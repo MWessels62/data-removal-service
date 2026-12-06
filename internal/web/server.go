@@ -483,6 +483,7 @@ func (s *Server) setupRouter() *chi.Mux {
 		r.Post("/job/{jobID}/cancel", s.handleAPIJobCancel)
 		r.Get("/pipeline/responses", s.handleAPIResponses)
 		r.Post("/pipeline/responses/{responseID}/reviewed", s.handleAPIResponseReviewed)
+		r.Post("/pipeline/responses/{responseID}/accept", s.handleAPIResponseAccept)
 		r.Post("/inbox/scan", s.handleAPIInboxScan)
 		r.Post("/inbox/rescan", s.handleAPIInboxRescan)
 		r.Post("/inbox/reclassify", s.handleAPIReclassify)
