@@ -158,6 +158,9 @@ summary { min-height: 24px; }
 .site-nav { position: sticky; top: 0; z-index: 50; background: var(--bg-glass); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
 .site-nav-inner { display: flex; align-items: center; justify-content: space-between; height: 56px; }
 .brand-mark { width: 26px; height: 26px; border-radius: 7px; flex-shrink: 0; }
+/* Fade Out wordmark: the last letters dissolve. Decorative (aria-hidden); the name is in .sr-only. */
+.brand-wordmark { font-size: 18px; font-weight: 600; letter-spacing: -0.035em; }
+.brand-wordmark .fade-1 { opacity: .7; } .brand-wordmark .fade-2 { opacity: .45; } .brand-wordmark .fade-3 { opacity: .25; }
 .nav-link { position: relative; display: flex; align-items: center; height: 100%; padding: 0 14px; font-size: 14px; font-weight: 500; color: var(--text-secondary); text-decoration: none; border-bottom: 2px solid transparent; transition: color var(--dur-micro) var(--ease-out); }
 .nav-link:hover { color: var(--text-primary); }
 .nav-link.active { color: var(--text-primary); border-bottom-color: var(--accent); }
