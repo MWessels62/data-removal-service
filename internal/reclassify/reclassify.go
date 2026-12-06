@@ -39,7 +39,7 @@ func Run(ctx context.Context, store *history.Store, inboxes []config.InboxConfig
 
 	missingBodies := 0
 	for _, resp := range responses {
-		if resp.EmailBody == "" {
+		if resp.EmailBody == "" && !resp.Sealed {
 			missingBodies++
 		}
 	}
@@ -50,6 +50,12 @@ func Run(ctx context.Context, store *history.Store, inboxes []config.InboxConfig
 	}
 
 	for _, resp := range responses {
+		if resp.Sealed {
+			// An encrypted profile's reply while it's locked: the text can't be
+			// read here, so its verdict stays as it is.
+			sum.Unchanged++
+			continue
+		}
 		var newType inbox.ResponseType
 		var confidence float64
 		var needsReview bool
@@ -152,7 +158,7 @@ func backfillBodies(ctx context.Context, store *history.Store, inboxes []config.
 	updated := 0
 	for i := range responses {
 		resp := &responses[i]
-		if resp.EmailBody != "" {
+		if resp.EmailBody != "" || resp.Sealed {
 			continue
 		}
 		if body, ok := bodies[resp.BrokerID+"|"+resp.EmailSubject]; ok {

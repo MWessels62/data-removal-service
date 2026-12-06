@@ -8,6 +8,7 @@ Everything a person needs should be doable from either surface. This is the stat
 |---|---|---|
 | First-time setup | `init` | Setup wizard |
 | Profiles (add, edit, delete) | `profile` | Settings, Profiles |
+| Remember an encrypted profile for scheduled runs, or forget it | `profile remember <id>`, `profile forget <id>` | Login page "Remember on this computer"; Settings, Forget |
 | Encrypted profiles: add, log in, log out | `profile add --seal`, `profile seal`/`unseal`, `--profile <id>` asks the passphrase | Add Profile (Encrypt option), header Log in / Log out, switcher |
 | Country (stored as ISO code) | prompts accept a name or code | dropdown |
 | Browse brokers, with country scope | `list-brokers` (hides out-of-scope; `--all-countries`) | Brokers (badges, "N hidden") |

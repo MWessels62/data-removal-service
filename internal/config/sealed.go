@@ -47,6 +47,9 @@ var ErrWrongProfilePassphrase = errors.New("wrong passphrase for this profile")
 
 type profileKey struct {
 	salt, key []byte
+	// replyPriv is the profile's X25519 private key for reading its stored
+	// replies (see replycrypt.go). It lives inside the sealed body.
+	replyPriv []byte
 }
 
 var (
@@ -65,6 +68,7 @@ func setKey(id string, k *profileKey) {
 	defer keysMu.Unlock()
 	if old := keys[strings.ToLower(id)]; old != nil && old != k {
 		wipe(old.key)
+		wipe(old.replyPriv)
 	}
 	keys[strings.ToLower(id)] = k
 }
@@ -82,14 +86,16 @@ func deriveProfileKey(pass string, salt []byte) []byte {
 
 func profileAAD(id string) []byte { return []byte("delistd/profile/" + strings.ToLower(id)) }
 
-// sealedBody is what a sealed value holds: the profile without its ID.
+// sealedBody is what a sealed value holds: the profile without its ID, and
+// the private half of its reply key.
 type sealedBody struct {
-	Profile `yaml:",inline"`
-	Mail    *MailConfig `yaml:"mail,omitempty"`
+	Profile         `yaml:",inline"`
+	Mail            *MailConfig `yaml:"mail,omitempty"`
+	ReplyPrivateKey string      `yaml:"reply_private_key,omitempty"`
 }
 
 func sealWith(k *profileKey, np NamedProfile) (string, error) {
-	plain, err := yaml.Marshal(sealedBody{Profile: np.Profile, Mail: np.Mail})
+	plain, err := yaml.Marshal(sealedBody{Profile: np.Profile, Mail: np.Mail, ReplyPrivateKey: base64.StdEncoding.EncodeToString(k.replyPriv)})
 	if err != nil {
 		return "", err
 	}
@@ -109,21 +115,26 @@ func splitSealed(s string) (salt, nonce, body []byte, err error) {
 	return raw[:saltSize], raw[saltSize : saltSize+12], raw[saltSize+12:], nil
 }
 
-func openWith(key []byte, np NamedProfile) (NamedProfile, error) {
+// openWith decrypts np's sealed value. replyPriv is its reply private key,
+// nil for a profile sealed before reply keys existed.
+func openWith(key []byte, np NamedProfile) (opened NamedProfile, replyPriv []byte, err error) {
 	_, nonce, body, err := splitSealed(np.Sealed)
 	if err != nil {
-		return np, err
+		return np, nil, err
 	}
 	plain, err := aeadFor(key).Open(nil, nonce, body, profileAAD(np.ID))
 	if err != nil {
-		return np, ErrWrongProfilePassphrase
+		return np, nil, ErrWrongProfilePassphrase
 	}
 	defer wipe(plain)
 	var b sealedBody
 	if err := yaml.Unmarshal(plain, &b); err != nil {
-		return np, fmt.Errorf("corrupt encrypted profile: %w", err)
+		return np, nil, fmt.Errorf("corrupt encrypted profile: %w", err)
 	}
-	return NamedProfile{ID: np.ID, Profile: b.Profile, Mail: b.Mail, Sealed: np.Sealed}, nil
+	if b.ReplyPrivateKey != "" {
+		replyPriv, _ = base64.StdEncoding.DecodeString(b.ReplyPrivateKey)
+	}
+	return NamedProfile{ID: np.ID, Profile: b.Profile, Mail: b.Mail, Sealed: np.Sealed, ReplyKey: np.ReplyKey}, replyPriv, nil
 }
 
 // openSealedProfiles runs in Load: a sealed profile this process has a key
@@ -138,16 +149,17 @@ func (c *Config) openSealedProfiles() error {
 		if np.ID == "" {
 			return fmt.Errorf("profiles: an encrypted profile has no id")
 		}
+		setReplyPublic(np.ID, np.ReplyKey)
 		k := keyFor(np.ID)
 		if k == nil {
-			c.locked = append(c.locked, NamedProfile{ID: np.ID, Sealed: np.Sealed})
+			c.locked = append(c.locked, NamedProfile{ID: np.ID, Sealed: np.Sealed, ReplyKey: np.ReplyKey})
 			continue
 		}
-		opened, err := openWith(k.key, np)
+		opened, _, err := openWith(k.key, np)
 		if err != nil {
 			// The key in memory no longer fits (the file changed under us):
 			// treat it as locked rather than fail every command.
-			c.locked = append(c.locked, NamedProfile{ID: np.ID, Sealed: np.Sealed})
+			c.locked = append(c.locked, NamedProfile{ID: np.ID, Sealed: np.Sealed, ReplyKey: np.ReplyKey})
 			continue
 		}
 		usable = append(usable, opened)
@@ -176,7 +188,7 @@ func (c *Config) sealProfiles() error {
 		if err != nil {
 			return err
 		}
-		out = append(out, NamedProfile{ID: np.ID, Sealed: sealed})
+		out = append(out, NamedProfile{ID: np.ID, Sealed: sealed, ReplyKey: replyPublicOf(k)})
 	}
 	for _, np := range c.locked {
 		if !present[strings.ToLower(np.ID)] {
@@ -229,12 +241,19 @@ func (c *Config) UnlockProfile(id, pass string) error {
 			return err
 		}
 		key := deriveProfileKey(pass, salt)
-		opened, err := openWith(key, np)
+		opened, replyPriv, err := openWith(key, np)
 		if err != nil {
 			wipe(key)
 			return err
 		}
-		setKey(np.ID, &profileKey{salt: append([]byte{}, salt...), key: key})
+		k := &profileKey{salt: append([]byte{}, salt...), key: key, replyPriv: replyPriv}
+		if k.replyPriv == nil {
+			// Sealed before reply keys existed: make one; the next Save stores it.
+			k.replyPriv = newReplyPrivate()
+		}
+		opened.ReplyKey = replyPublicOf(k)
+		setReplyPublic(np.ID, opened.ReplyKey)
+		setKey(np.ID, k)
 		c.locked = append(c.locked[:i:i], c.locked[i+1:]...)
 		c.Profiles = append(c.Profiles, opened)
 		return nil
@@ -252,6 +271,7 @@ func LockProfile(id string) {
 	defer keysMu.Unlock()
 	if k := keys[strings.ToLower(id)]; k != nil {
 		wipe(k.key)
+		wipe(k.replyPriv)
 		delete(keys, strings.ToLower(id))
 	}
 }
@@ -262,6 +282,7 @@ func LockAllProfiles() {
 	defer keysMu.Unlock()
 	for id, k := range keys {
 		wipe(k.key)
+		wipe(k.replyPriv)
 		delete(keys, id)
 	}
 }
@@ -278,8 +299,11 @@ func (c *Config) SealProfile(id, pass string) error {
 			continue
 		}
 		salt := randomBytes(saltSize)
-		setKey(c.Profiles[i].ID, &profileKey{salt: salt, key: deriveProfileKey(pass, salt)})
+		k := &profileKey{salt: salt, key: deriveProfileKey(pass, salt), replyPriv: newReplyPrivate()}
+		setKey(c.Profiles[i].ID, k)
 		c.Profiles[i].Sealed = sealPending
+		c.Profiles[i].ReplyKey = replyPublicOf(k)
+		setReplyPublic(c.Profiles[i].ID, c.Profiles[i].ReplyKey)
 		return nil
 	}
 	if c.IsLocked(id) {
@@ -296,8 +320,10 @@ func (c *Config) UnsealProfile(id string) error {
 			if c.Profiles[i].Sealed == "" {
 				return fmt.Errorf("profile %q isn't encrypted", id)
 			}
-			c.Profiles[i].Sealed = ""
+			c.Profiles[i].Sealed, c.Profiles[i].ReplyKey = "", ""
+			setReplyPublic(id, "")
 			LockProfile(id)
+			_ = ForgetProfile(id) // a remembered key has nothing left to open
 			return nil
 		}
 	}

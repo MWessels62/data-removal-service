@@ -128,3 +128,52 @@ func TestProfileSealUnsealAndRemoveLocked(t *testing.T) {
 		t.Error("the locked profile is still in config.yaml")
 	}
 }
+
+// A remembered profile takes part in a scheduled run; a forgotten one is skipped.
+func TestAutoOpensRememberedProfile(t *testing.T) {
+	rl := smtptest.Start(t)
+	e := newCheckEnv(t, checkConfig(rl, "  flow: check_first\n"))
+	withProfilePassphrases(t, sealPass, sealPass)
+	if _, err := e.run(t, realProfileAnswers, "profile", "add", "--seal"); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = config.ForgetProfile("real") })
+	config.LockAllProfiles()
+
+	out, err := e.run(t, "", "auto", "--once")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, out, `Skipping profile "real"`)
+
+	withProfilePassphrases(t, sealPass)
+	if out, err := e.run(t, "", "profile", "remember", "real"); err != nil || !strings.Contains(out, "remembered in your login keyring") {
+		t.Fatalf("remember: %v\n%s", err, out)
+	}
+	config.LockAllProfiles()
+	out, err = e.run(t, "", "auto", "--once")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, out, `Opened encrypted profile "real" from your login keyring`)
+	if strings.Contains(out, `Skipping profile "real"`) {
+		t.Error("a remembered profile was skipped")
+	}
+	got := false
+	for _, to := range rl.Recipients() {
+		if strings.HasPrefix(to, "io@za-") {
+			got = true
+		}
+	}
+	if !got {
+		t.Error("the remembered profile's checks weren't sent")
+	}
+
+	if _, err := e.run(t, "", "profile", "forget", "real"); err != nil {
+		t.Fatal(err)
+	}
+	config.LockAllProfiles()
+	if out, _ := e.run(t, "", "auto", "--once"); !strings.Contains(out, `Skipping profile "real"`) {
+		t.Error("a forgotten profile wasn't skipped")
+	}
+}

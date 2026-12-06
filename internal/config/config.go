@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"runtime"
 	"strings"
+	"time"
 
 	"github.com/drumandbytes/delistd/internal/country"
 	"gopkg.in/yaml.v3"
@@ -76,6 +77,10 @@ type NamedProfile struct {
 	// profile protected by its own passphrase (see sealed.go). On an unlocked
 	// profile it only marks it as one to encrypt again on Save.
 	Sealed string `yaml:"sealed,omitempty"`
+	// ReplyKey is the public half of an encrypted profile's reply key
+	// (base64 X25519): inbox scans encrypt its replies with it while it's
+	// locked. Not secret; the private half is inside Sealed.
+	ReplyKey string `yaml:"reply_key,omitempty"`
 }
 
 // MailConfig holds one profile's email/inbox overrides. Either field may be
@@ -418,6 +423,22 @@ type Options struct {
 	// AutoAdvance lets a scheduled run send removal requests to brokers that
 	// are Ready for removal. Off by default: you approve them with advance.
 	AutoAdvance bool `yaml:"auto_advance,omitempty"`
+	// LoginIdleMinutes logs the web UI out of encrypted profiles after this
+	// long without use. 0 = 30.
+	LoginIdleMinutes int `yaml:"login_idle_minutes,omitempty"`
+}
+
+// DefaultLoginIdleMinutes is options.login_idle_minutes when unset.
+const DefaultLoginIdleMinutes = 30
+
+// LoginIdle is how long the web UI stays logged in to an encrypted profile
+// without use.
+func (o Options) LoginIdle() time.Duration {
+	m := o.LoginIdleMinutes
+	if m <= 0 {
+		m = DefaultLoginIdleMinutes
+	}
+	return time.Duration(m) * time.Minute
 }
 
 // RecheckDays is options.recheck_days.
@@ -499,6 +520,9 @@ func (o Options) validateFlowOptions() error {
 		if d < 0 || d > 3650 {
 			return fmt.Errorf("options.%s must be between 0 and 3650, not %d", name, d)
 		}
+	}
+	if o.LoginIdleMinutes < 0 || o.LoginIdleMinutes > 1440 {
+		return fmt.Errorf("options.login_idle_minutes must be between 0 and 1440, not %d", o.LoginIdleMinutes)
 	}
 	switch strings.ToLower(strings.TrimSpace(o.CheckReminder)) {
 	case "", "once", "never":

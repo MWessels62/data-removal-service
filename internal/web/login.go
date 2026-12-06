@@ -1,13 +1,16 @@
 package web
 
 import (
+	"context"
 	"errors"
+	"log"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/go-chi/chi/v5"
 )
 
 // Encrypted ("sealed") profiles: logging in unlocks one in this server process
@@ -97,26 +100,88 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.config.Store(&newCfg)
+	if r.PostForm.Get("remember") == "1" {
+		if err := newCfg.RememberProfile(id); err != nil {
+			log.Printf("remember profile: %v", err) // logged in anyway; Settings shows it isn't remembered
+		}
+	}
 	setActiveProfileCookie(w, id)
 	http.Redirect(w, r, redirect, http.StatusSeeOther)
+}
+
+// handleForgetProfile removes an encrypted profile's key from the login
+// keyring: the web side of 'delistd profile forget'.
+func (s *Server) handleForgetProfile(w http.ResponseWriter, r *http.Request) {
+	if err := config.ForgetProfile(chi.URLParam(r, "profileID")); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, "/settings", http.StatusSeeOther)
 }
 
 // handleLogout locks every encrypted profile again: the keys are wiped and the
 // config is read back from disk, so the opened details leave memory.
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
-	config.LockAllProfiles()
-	if s.configPath != "" {
-		s.reloadMu.Lock()
-		if cfg, err := config.Load(s.configPath); err == nil {
-			s.config.Store(cfg)
-			s.cfgStamp = fileStamp(s.configPath)
-		}
-		s.reloadMu.Unlock()
-	}
+	s.lockAll()
 	if cfg := s.getConfig(); cfg != nil {
 		setActiveProfileCookie(w, cfg.PrimaryProfile().ID)
 	}
 	http.Redirect(w, r, "/?logged_out=1", http.StatusSeeOther)
+}
+
+// markActivity notes a person using the UI. The job-status polling a page
+// does on its own, and static files, don't count: an open tab mustn't keep a
+// profile unlocked.
+func (s *Server) markActivity(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasPrefix(r.URL.Path, "/static/") && !strings.HasPrefix(r.URL.Path, "/api/job/") {
+			s.lastActivity.Store(time.Now().UnixNano())
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// lockIfIdle logs out of every encrypted profile once nobody has used the UI
+// for options.login_idle_minutes. It reports whether it did.
+func (s *Server) lockIfIdle(now time.Time) bool {
+	cfg := s.getConfig()
+	if !hasOpenSealed(cfg) {
+		return false
+	}
+	last := time.Unix(0, s.lastActivity.Load())
+	if now.Sub(last) < cfg.Options.LoginIdle() {
+		return false
+	}
+	s.lockAll()
+	return true
+}
+
+// lockAll wipes every unlocked profile key and reads the config back from
+// disk, so opened details leave memory.
+func (s *Server) lockAll() {
+	config.LockAllProfiles()
+	if s.configPath == "" {
+		return
+	}
+	s.reloadMu.Lock()
+	defer s.reloadMu.Unlock()
+	if cfg, err := config.Load(s.configPath); err == nil {
+		s.config.Store(cfg)
+		s.cfgStamp = fileStamp(s.configPath)
+	}
+}
+
+func (s *Server) runIdleLogout(ctx context.Context) {
+	t := time.NewTicker(30 * time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-t.C:
+			s.lockIfIdle(now)
+		}
+	}
 }
 
 // requireLogin sends every page to the login page when the only profiles are

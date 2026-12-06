@@ -27,6 +27,8 @@
                         {{if eq .ID $.ActiveProfile.ID}}<span class="badge badge-success">Active</span>{{end}}
                         {{if .Mail}}<span class="badge badge-neutral" title="Sends/monitors through its own email account instead of the shared one">Own account</span>{{end}}
                         {{if .Sealed}}<span class="badge badge-neutral" title="Encrypted with its own passphrase; you're logged in to it">🔒 Encrypted</span>{{end}}
+                        {{if index $.Remembered .ID}}<span class="badge badge-neutral" title="Its key is in your login keyring, so scheduled runs can send for it">Remembered</span>
+                        <form method="POST" action="/settings/profiles/{{.ID}}/forget">{{$.CSRFField}}<button type="submit" class="btn btn-ghost text-sm py-1 px-3">Forget</button></form>{{end}}
                         <a href="/settings/profiles/{{.ID}}/edit" class="btn btn-ghost text-sm py-1 px-3">Edit</a>
                         {{if gt (len $.Profiles) 1}}
                         <button type="button" onclick="deleteProfile('{{.ID}}')" class="btn btn-ghost text-sm py-1 px-3 text-error">Delete</button>
@@ -38,7 +40,7 @@
                 <div class="flex items-center justify-between py-3 border-b border-[var(--border-subtle)]">
                     <div>
                         <p class="text-primary font-medium">🔒 Encrypted profile</p>
-                        <p class="text-sm text-muted">Locked &middot; <code>{{.}}</code></p>
+                        <p class="text-sm text-muted">Locked &middot; <code>{{.}}</code>{{if index $.Remembered .}} &middot; remembered for scheduled runs{{end}}</p>
                     </div>
                     <a href="/login?profile={{.}}&amp;redirect=/settings" class="btn btn-ghost text-sm py-1 px-3">Log in</a>
                 </div>

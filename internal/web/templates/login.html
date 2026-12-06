@@ -20,6 +20,10 @@
                 <label for="passphrase" class="label">Passphrase</label>
                 <input type="password" name="passphrase" id="passphrase" class="input" autocomplete="current-password" autofocus required>
             </div>
+            <label class="flex items-start gap-2 text-sm text-secondary">
+                <input type="checkbox" name="remember" value="1">
+                <span>Remember on this computer, so scheduled runs can send for this profile. Its key (not the passphrase) goes into your login keyring; anyone using your logged-in desktop can read it. You still log in here.</span>
+            </label>
             {{if .Error}}<div class="alert alert-error" role="alert">{{.Error}}</div>{{end}}
             <button type="submit" class="btn btn-primary">Log in</button>
         </form>

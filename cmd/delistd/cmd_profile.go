@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/spf13/cobra"
 )
 
@@ -26,6 +27,8 @@ sharing one config file, broker database, and inbox.`,
 	cmd.AddCommand(profileRemoveCmd())
 	cmd.AddCommand(profileSealCmd())
 	cmd.AddCommand(profileUnsealCmd())
+	cmd.AddCommand(profileRememberCmd())
+	cmd.AddCommand(profileForgetCmd())
 
 	return cmd
 }
@@ -70,6 +73,39 @@ skip it. Plain-text copies made before (backups of config.yaml) aren't touched.`
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runProfileSeal(args[0])
+		},
+	}
+}
+
+func profileRememberCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "remember <id>",
+		Short: "Keep an encrypted profile's key in your login keyring, so scheduled runs can use it",
+		Long: `Stores the encrypted profile's key (not its passphrase) in your desktop
+login keyring (GNOME Keyring or KWallet, the macOS Keychain, or the Windows
+Credential Manager). Scheduled runs ('delistd auto', the OS schedule and the
+web UI's automation) then open the profile for each cycle, so its checks,
+reminders and removal requests go out unattended. The web UI still asks you
+to log in. Anyone using your logged-in desktop session can read the keyring;
+'delistd profile forget <id>' removes it.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runProfileRemember(args[0])
+		},
+	}
+}
+
+func profileForgetCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "forget <id>",
+		Short: "Remove an encrypted profile's key from your login keyring",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if err := config.ForgetProfile(args[0]); err != nil {
+				return err
+			}
+			fmt.Printf("✅ Profile %q is no longer remembered; scheduled runs skip it while it's locked.\n", args[0])
+			return nil
 		},
 	}
 }
@@ -389,6 +425,11 @@ func runProfileSeal(id string) error {
 		return fmt.Errorf("failed to save config: %w", err)
 	}
 	fmt.Printf("✅ Profile %q is encrypted 🔒\n", id)
+	if n, err := sealStoredReplies(id); err != nil {
+		fmt.Printf("⚠️  Its stored replies are still in plain text: %v\n", err)
+	} else if n > 0 {
+		fmt.Printf("   %d stored repl(ies) encrypted too.\n", n)
+	}
 	fmt.Println(sealedHeadsUp)
 	fmt.Println("Copies of config.yaml made before now (backups) still hold the details in plain text; delete them if you don't need them.")
 	return nil
@@ -412,6 +453,16 @@ func runProfileUnseal(id string) error {
 		fmt.Println("Cancelled.")
 		return nil
 	}
+	// Its stored replies are decrypted first, while the key is still here.
+	store, err := openHistoryStore(history.DBPathFor(configPath))
+	if err != nil {
+		return fmt.Errorf("failed to open history: %w", err)
+	}
+	_, err = store.UnsealRepliesFor(id)
+	_ = store.Close()
+	if err != nil {
+		return fmt.Errorf("failed to decrypt its stored replies (nothing changed): %w", err)
+	}
 	if err := cfg.UnsealProfile(id); err != nil {
 		return err
 	}
@@ -419,5 +470,31 @@ func runProfileUnseal(id string) error {
 		return fmt.Errorf("failed to save config: %w", err)
 	}
 	fmt.Printf("✅ Profile %q is no longer encrypted\n", id)
+	return nil
+}
+
+// sealStoredReplies encrypts the profile's replies already in history.db.
+func sealStoredReplies(id string) (int, error) {
+	store, err := openHistoryStore(history.DBPathFor(resolveConfigPath()))
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = store.Close() }()
+	return store.SealRepliesFor(id)
+}
+
+func runProfileRemember(id string) error {
+	cfg, err := config.Load(resolveConfigPath())
+	if err != nil {
+		return fmt.Errorf("failed to load config: %w", err)
+	}
+	if err := unlockIfLocked(cfg, id); err != nil {
+		return err
+	}
+	if err := cfg.RememberProfile(id); err != nil {
+		return err
+	}
+	fmt.Printf("✅ Profile %q is remembered in your login keyring: scheduled runs open it for each cycle.\n", id)
+	fmt.Println("   Anyone using your logged-in desktop session can read it. Undo with: delistd profile forget " + id)
 	return nil
 }

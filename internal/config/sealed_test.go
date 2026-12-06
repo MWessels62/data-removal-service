@@ -30,9 +30,19 @@ var realValues = []string{"Realname", "Secretsurname", "real.person@example.org"
 
 const pass = "correct horse battery"
 
+// resetKeys forgets every profile and reply key this process holds, so tests
+// don't see each other's.
+func resetKeys() {
+	LockAllProfiles()
+	pubsMu.Lock()
+	pubs = map[string][]byte{}
+	pubsMu.Unlock()
+}
+
 func sealedConfig(t *testing.T) string {
 	t.Helper()
-	t.Cleanup(LockAllProfiles)
+	resetKeys()
+	t.Cleanup(resetKeys)
 	path := writeTestConfig(t, twoProfiles)
 	cfg, err := Load(path)
 	if err != nil {

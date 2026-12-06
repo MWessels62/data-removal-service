@@ -91,11 +91,14 @@ func (rl *RateLimiter) Allow(key string) bool {
 var Version = "dev"
 
 type Server struct {
-	config     atomic.Pointer[config.Config]
-	configPath string
-	reloadMu   sync.Mutex                            // guards cfgStamp
-	cfgStamp   string                                // version of config.yaml the current config came from
-	brokerDB   atomic.Pointer[broker.BrokerDatabase] // swapped by the "update broker list" action; read via brokers()
+	// lastActivity is when a person last used the UI (Unix nanoseconds), for
+	// logging out of encrypted profiles when idle. See login.go.
+	lastActivity atomic.Int64
+	config       atomic.Pointer[config.Config]
+	configPath   string
+	reloadMu     sync.Mutex                            // guards cfgStamp
+	cfgStamp     string                                // version of config.yaml the current config came from
+	brokerDB     atomic.Pointer[broker.BrokerDatabase] // swapped by the "update broker list" action; read via brokers()
 	// BrokerOverride is serve's --brokers flag, so a reload resolves the list
 	// the same way startup did.
 	BrokerOverride string
@@ -355,6 +358,7 @@ func (s *Server) Start() error {
 	}
 
 	go s.runScheduler(ctx)
+	go s.runIdleLogout(ctx)
 	// a non-loopback bind means a container: there's no browser to open
 	if IsLoopbackListen(s.ListenHost) {
 		go OpenBrowser(fmt.Sprintf("http://localhost:%d", s.port))
@@ -394,6 +398,7 @@ func (s *Server) setupRouter() *chi.Mux {
 	r.Use(s.reloadConfigOnChange)
 	r.Use(s.requireUnlock)
 	r.Use(s.requireLogin)
+	r.Use(s.markActivity)
 	r.Use(middleware.Compress(5))
 	r.Use(s.requireAllowedHost)
 	r.Use(securityHeaders)
@@ -430,6 +435,7 @@ func (s *Server) setupRouter() *chi.Mux {
 	r.Get("/login", s.handleLogin)
 	r.Post("/login", s.handleLogin)
 	r.Post("/logout", s.handleLogout)
+	r.Post("/settings/profiles/{profileID}/forget", s.handleForgetProfile)
 	r.Get("/settings/profiles/new", s.handleSettingsProfileNew)
 	r.Post("/settings/profiles/new", s.handleSettingsProfileNew)
 	r.Get("/settings/profiles/{profileID}/edit", s.handleSettingsProfileEdit)

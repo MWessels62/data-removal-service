@@ -129,6 +129,9 @@ type BrokerResponse struct {
 	ReceivedAt   time.Time
 	ProcessedAt  time.Time
 	CreatedAt    time.Time
+	// Sealed: the body is stored encrypted for an encrypted profile that is
+	// locked, so EmailBody is empty. Log in to the profile to read it.
+	Sealed bool
 }
 
 // PendingTask represents a task that needs human intervention
@@ -876,7 +879,7 @@ func (s *Store) AddBrokerResponse(resp *BrokerResponse) error {
 	}
 
 	result, err := s.db.Exec(query,
-		resp.ProfileID, resp.BrokerID, resp.BrokerName, resp.ResponseType, resp.EmailFrom, resp.EmailSubject, resp.EmailBody,
+		resp.ProfileID, resp.BrokerID, resp.BrokerName, resp.ResponseType, resp.EmailFrom, resp.EmailSubject, sealBody(resp.ProfileID, resp.EmailBody),
 		resp.FormURL, resp.ConfirmURL, resp.Confidence, needsReview,
 		resp.ReceivedAt, time.Now(), time.Now(),
 	)
@@ -931,7 +934,7 @@ func scanBrokerResponse(scanner interface{ Scan(...any) error }) (*BrokerRespons
 		&formURL, &confirmURL, &r.Confidence, &needsReviewInt, &receivedAt, &processedAt, &createdAt); err != nil {
 		return nil, err
 	}
-	r.EmailBody = emailBody.String
+	r.EmailBody, r.Sealed = openBody(r.ProfileID, emailBody.String)
 	r.FormURL = formURL.String
 	r.ConfirmURL = confirmURL.String
 	r.NeedsReview = needsReviewInt == 1
@@ -1009,7 +1012,7 @@ func (s *Store) UpdateBrokerResponseClassification(id int64, profileID string, r
 // is left untouched.
 func (s *Store) UpdateBrokerResponseBody(id int64, profileID string, body string) error {
 	query := `UPDATE broker_responses SET email_body = ? WHERE id = ? AND profile_id = ?`
-	_, err := s.db.Exec(query, body, id, normalizeProfileID(profileID))
+	_, err := s.db.Exec(query, sealBody(profileID, body), id, normalizeProfileID(profileID))
 	if err != nil {
 		return fmt.Errorf("failed to update broker response body: %w", err)
 	}

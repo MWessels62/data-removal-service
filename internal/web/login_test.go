@@ -207,3 +207,58 @@ func TestWebOnlyLockedProfilesGoToLogin(t *testing.T) {
 		t.Errorf("GET /pipeline with only a locked profile: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
 }
+
+func TestIdleLogout(t *testing.T) {
+	s := loginServer(t)
+	cookie, id := addSealedProfile(t, s) // logged in, which counts as activity
+	now := time.Now()
+
+	if s.lockIfIdle(now.Add(29 * time.Minute)) {
+		t.Fatal("logged out before 30 idle minutes")
+	}
+	// Job-status polling by an open tab isn't activity...
+	getWithCookie(s, "/api/job/active", cookie)
+	if !s.lockIfIdle(time.Now().Add(31 * time.Minute)) {
+		t.Fatal("not logged out after 31 idle minutes")
+	}
+	if !s.getConfig().IsLocked(id) {
+		t.Fatal("idle logout left the profile unlocked")
+	}
+
+	// ...but using a page is, and the setting changes the window.
+	rec := postWithCookie(t, s, "/login", url.Values{"profile_id": {id}, "passphrase": {loginPass}}, cookie)
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("login: %d", rec.Code)
+	}
+	cfg := *s.getConfig()
+	cfg.Options.LoginIdleMinutes = 5
+	s.config.Store(&cfg)
+	getWithCookie(s, "/settings", cookie)
+	if s.lockIfIdle(time.Now().Add(4 * time.Minute)) {
+		t.Error("logged out inside a 5-minute window")
+	}
+	if !s.lockIfIdle(time.Now().Add(6 * time.Minute)) {
+		t.Error("not logged out after a 5-minute window")
+	}
+}
+
+func TestWebLoginRememberAndForget(t *testing.T) {
+	s := loginServer(t)
+	_, id := addSealedProfile(t, s)
+	t.Cleanup(func() { _ = config.ForgetProfile(id) })
+	postWithCookie(t, s, "/logout", url.Values{}, nil)
+	if body := getWithCookie(s, "/login", nil); !strings.Contains(body, `name="remember"`) {
+		t.Error("the login page has no Remember option")
+	}
+	rec := postWithCookie(t, s, "/login", url.Values{"profile_id": {id}, "passphrase": {loginPass}, "remember": {"1"}}, nil)
+	if rec.Code != http.StatusSeeOther || !config.IsRemembered(id) {
+		t.Fatalf("login with remember: %d remembered %v", rec.Code, config.IsRemembered(id))
+	}
+	page := getWithCookie(s, "/settings", profileCookie(rec))
+	if !strings.Contains(page, "Remembered") || !strings.Contains(page, `/settings/profiles/`+id+`/forget`) {
+		t.Error("settings doesn't show it remembered")
+	}
+	if rec := postWithCookie(t, s, "/settings/profiles/"+id+"/forget", url.Values{}, profileCookie(rec)); rec.Code != http.StatusSeeOther || config.IsRemembered(id) {
+		t.Errorf("forget: %d remembered %v", rec.Code, config.IsRemembered(id))
+	}
+}

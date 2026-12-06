@@ -5,6 +5,9 @@ import "github.com/drumandbytes/delistd/internal/history"
 // MigrateNoDataResponses uses only locally stored messages, never IMAP.
 func MigrateNoDataResponses(store *history.Store) error {
 	return store.MigrateNoData(func(r history.BrokerResponse) (bool, float64, bool) {
+		if r.Sealed { // encrypted and locked: keep its stored verdict
+			return r.ResponseType == string(ResponseNoData), r.Confidence, r.NeedsReview
+		}
 		if r.EmailBody == "" {
 			t, confidence, review := ClassifyBySubjectOnly(r.EmailSubject)
 			return t == ResponseNoData, confidence, review

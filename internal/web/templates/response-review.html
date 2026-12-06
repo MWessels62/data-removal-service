@@ -59,6 +59,8 @@
             </dl>
             {{if .Response.EmailBody}}
             <div class="text-sm text-secondary whitespace-pre-wrap break-words p-4 rounded-lg" style="background: var(--bg-elevated);">{{.Response.EmailBody}}</div>
+            {{else if .Response.Sealed}}
+            <p class="text-sm text-muted">🔒 This reply is stored encrypted for an encrypted profile. <a href="/login" class="underline">Log in</a> to that profile to read it here.</p>
             {{else}}
             <p class="text-sm text-muted">Email body unavailable. Review the message in your inbox.</p>
             {{end}}

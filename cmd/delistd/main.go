@@ -10,6 +10,7 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/spf13/cobra"
 )
 
@@ -18,6 +19,11 @@ var (
 	brokerFile  string
 	profileFlag string
 )
+
+func init() {
+	// Replies to an encrypted profile are stored encrypted to its reply key.
+	history.Replies = config.ReplyCipher{}
+}
 
 // version is overridden at release time via -ldflags "-X main.version=...".
 var version = "dev"

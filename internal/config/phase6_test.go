@@ -51,3 +51,17 @@ func TestPhase6OptionsRejectTypos(t *testing.T) {
 		}
 	}
 }
+
+func TestLoginIdleMinutes(t *testing.T) {
+	cfg, err := Load(writeTestConfig(t, minimalConfig))
+	if err != nil || cfg.Options.LoginIdle().Minutes() != 30 {
+		t.Fatalf("default: %v %v", cfg.Options.LoginIdle(), err)
+	}
+	cfg, err = Load(writeTestConfig(t, minimalConfig+"options:\n  login_idle_minutes: 10\n"))
+	if err != nil || cfg.Options.LoginIdle().Minutes() != 10 {
+		t.Errorf("10: %v %v", cfg.Options.LoginIdle(), err)
+	}
+	if _, err := Load(writeTestConfig(t, minimalConfig+"options:\n  login_idle_minutes: 5000\n")); err == nil {
+		t.Error("5000 minutes accepted")
+	}
+}

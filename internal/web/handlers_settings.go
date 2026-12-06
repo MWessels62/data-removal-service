@@ -310,6 +310,21 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, extra ma
 	for k, v := range extra {
 		data[k] = v
 	}
+	// Which encrypted profiles have their key in the login keyring.
+	remembered := map[string]bool{}
+	if cfg := s.getConfig(); cfg != nil {
+		for _, p := range cfg.GetProfiles() {
+			if p.Sealed != "" && config.IsRemembered(p.ID) {
+				remembered[p.ID] = true
+			}
+		}
+		for _, id := range cfg.LockedProfileIDs() {
+			if config.IsRemembered(id) {
+				remembered[id] = true
+			}
+		}
+	}
+	data["Remembered"] = remembered
 	s.renderWithCSRF(w, r, "settings.html", data)
 }
 

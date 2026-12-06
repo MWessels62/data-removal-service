@@ -128,7 +128,7 @@ func RecordReplyForProfile(store *history.Store, e *Email, profileID string, rec
 				classified.FormURL, classified.ConfirmURL, classified.Confidence, classified.NeedsReview); err != nil {
 				return classified, ReplySeen, err
 			}
-			if existing.EmailBody == "" && body != "" {
+			if existing.EmailBody == "" && !existing.Sealed && body != "" {
 				if err := store.UpdateBrokerResponseBody(existing.ID, existing.ProfileID, body); err != nil {
 					return classified, ReplyUpdated, err
 				}

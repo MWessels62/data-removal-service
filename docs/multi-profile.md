@@ -121,8 +121,20 @@ A profile can be encrypted with a passphrase of its own, so its details (name, e
   - Add Profile has an "Encrypt this profile" option.
   - Login attempts are limited to 5 a minute.
   - With only locked profiles, every page goes to the login page instead of first-run setup.
-- **Unattended runs skip them.** `delistd auto` (and so the OS schedule and in-app automation, which run it) can't ask for a passphrase, so it prints that it skipped each locked profile. Replies for a locked profile's brokers are still filed under its ID, because attribution reads `history.db`.
-- **Not encrypted:** `history.db`. Which brokers a profile wrote to, and their replies, stay readable by your user account only (file mode 0600). Backups of `config.yaml` made before a profile was sealed still hold its details in plain text.
+- **Unattended runs skip them** unless remembered (below). `delistd auto` (and so the OS schedule and in-app automation, which run it) can't ask for a passphrase, so it prints that it skipped each locked profile. Replies for a locked profile's brokers are still filed under its ID, because attribution reads `history.db`.
+- **Reply texts are encrypted too** (`config/replycrypt.go`). Brokers often quote your letter, with your address and date of birth, so an encrypted profile's reply bodies are stored encrypted in `history.db`.
+  - Each encrypted profile has an X25519 key pair. The public half is `reply_key` in `config.yaml`, so an inbox scan can encrypt a reply while the profile is locked. The private half is inside `sealed`.
+  - Each body is stored as `enc:r1:` + an ephemeral X25519 agreement, HKDF-SHA256 and AES-256-GCM, with the profile ID bound in.
+  - `history.Replies` (installed by `cmd/delistd`) encrypts on write and opens on read. While the profile is locked, `BrokerResponse.Sealed` is true and `EmailBody` is empty, and a re-classify leaves those replies' verdicts alone.
+  - `profile seal` encrypts the profile's existing replies, and `profile unseal` decrypts them first.
+  - Reply **subjects** stay readable, because they identify duplicate replies. delistd's own letter subjects carry no name.
+- **Idle logout.** The web UI logs out of every encrypted profile after `options.login_idle_minutes` (default 30) without use. Job-status polling by an open tab doesn't count as use.
+- **Remembering a profile for scheduled runs** (`config/remember.go`).
+  - `delistd profile remember <id>`, or **Remember on this computer** on the login page, stores the profile's derived key (salt and key, never the passphrase) in the desktop login keyring: GNOME Keyring or KWallet through the Secret Service, the macOS Keychain, or the Windows Credential Manager, via `github.com/zalando/go-keyring`.
+  - `delistd auto` opens remembered profiles at the start of each cycle and locks them again at the end. The web UI still asks you to log in.
+  - Anyone using your logged-in desktop session can read the keyring, so this is opt-in per profile.
+  - `delistd profile forget <id>`, or Forget in Settings, removes it. Removing a profile's encryption forgets it too, and a remembered key that no longer opens the profile is dropped.
+- **Not encrypted:** which brokers a profile wrote to (`removal_requests`) and reply subjects, readable by your user account only (file mode 0600). Backups of `config.yaml` made before a profile was sealed still hold its details in plain text.
 
 ## Adding a new per-profile data path
 

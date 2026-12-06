@@ -153,6 +153,19 @@ func autoCycle(cfgPath string, start time.Time) error {
 		return fmt.Errorf("failed to load config: %w", err)
 	}
 
+	// Encrypted profiles remembered in the login keyring take part in this
+	// cycle; their keys are dropped again when it ends.
+	defer config.LockAllProfiles()
+	for _, id := range cfg.LockedProfileIDs() {
+		ok, err := cfg.UnlockFromKeyring(id)
+		switch {
+		case err != nil:
+			fmt.Fprintf(os.Stderr, "⚠️  %v\n", err)
+		case ok:
+			fmt.Printf("🔓 Opened encrypted profile %q from your login keyring for this run.\n", id)
+		}
+	}
+
 	var errs []error
 	if cfg.IsManualSend() {
 		fmt.Println("⏭️  send_mode is manual - skipping sends (they need you to send each email by hand).")
