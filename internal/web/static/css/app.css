@@ -211,3 +211,31 @@ main:focus { outline: none; }
     *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
     .stagger > * { opacity: 1; }
 }
+
+/* What's next, the status legend and other shared colour dots */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.next-list { list-style: none; margin: 12px 0 0; padding: 0; }
+.next-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border-subtle); }
+.next-item:first-child { border-top: none; }
+.next-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; background: var(--text-muted); }
+.dot-success { background: var(--success); }
+.dot-warning { background: var(--warning); }
+.dot-error { background: var(--error); }
+.dot-neutral { background: var(--text-muted); }
+.status-legend { display: flex; flex-wrap: wrap; gap: 14px; }
+.status-legend > span { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Phone bottom bar: the main pages, always one tap away */
+.bottom-nav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--bg-surface); border-top: 1px solid var(--border); padding-bottom: env(safe-area-inset-bottom); }
+.bottom-nav-link { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; font-size: 11px; color: var(--text-secondary); text-decoration: none; }
+.bottom-nav-link svg { width: 22px; height: 22px; }
+.bottom-nav-link.active { color: var(--accent); font-weight: 600; }
+@media (min-width: 640px) { .bottom-nav { display: none; } }
+@media (max-width: 639px) { body { padding-bottom: 64px; } }
+
+/* Settings tabs */
+.settings-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
+.settings-tabs [role=tab] { padding: 8px 14px; border: none; background: none; font: inherit; font-size: 14px; color: var(--text-secondary); cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.settings-tabs [role=tab][aria-selected=true] { color: var(--text-primary); font-weight: 600; border-bottom-color: var(--accent-solid); }
+.settings-tabs [role=tab]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 639px) { .hide-on-phone { display: none !important; } }

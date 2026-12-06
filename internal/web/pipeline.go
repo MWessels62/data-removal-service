@@ -76,6 +76,9 @@ type pipelineItem struct {
 	At          time.Time
 	ID          int64
 	NeedsReview bool
+	// DueText is a waiting broker's countdown ("Reply due in 12 days", "3 days
+	// overdue"), with its tone.
+	DueText, DueTone string
 }
 type pipelineCard struct {
 	Label, URL string
@@ -330,11 +333,23 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 				}
 				journeys = requestJourneys(all)
 			}
+			var deadlines map[string]time.Time
+			if cfg := s.getConfig(); cfg != nil {
+				if p, err := cfg.GetProfile(profileID); err == nil {
+					if _, report, err := s.reportFor(p); err == nil {
+						deadlines = replyDeadlines(report)
+					}
+				}
+			}
 			for _, r := range requests {
 				if (f.Status != "" && string(r.PipelineStatus) != f.Status) || !matches(r.BrokerName, r.BrokerID, r.Email) {
 					continue
 				}
 				v.Items = append(v.Items, pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: string(r.PipelineStatus), Label: pipelineLabel(string(r.PipelineStatus)), Subject: r.Email, Snippet: journeys[r.BrokerID], URL: "/brokers?search=" + url.QueryEscape(r.BrokerName), Action: "View broker", At: r.SentAt, ID: r.ID, Step: stepLabel(r.Stage)})
+				if due, ok := deadlines[r.BrokerID]; ok && waitingStatus(string(r.PipelineStatus)) {
+					it := &v.Items[len(v.Items)-1]
+					it.DueText, it.DueTone = dueChip(due, time.Now())
+				}
 			}
 		} else {
 			var matching map[int64]bool

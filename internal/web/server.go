@@ -218,6 +218,8 @@ func (s *Server) parseTemplates() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{
 		"pipelineLabel": pipelineLabel,
 		"appName":       func() string { return AppName },
+		"tone":          statusTone,
+		"when":          when,
 		"formatTime": func(t time.Time) string {
 			return t.Format("Jan 2, 2006 3:04 PM")
 		},

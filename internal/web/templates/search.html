@@ -17,7 +17,7 @@
             <div class="flex flex-wrap items-center gap-3">
                 <h2 class="font-semibold text-primary">{{.Name}}</h2>
                 {{if eq .Result "found"}}<span class="chip chip-warning">Found {{.At.Format "2 Jan 2006"}}</span>
-                {{else if eq .Result "not_found"}}<span class="chip chip-neutral">Not found {{.At.Format "2 Jan 2006"}}</span>
+                {{else if eq .Result "not_found"}}<span class="chip chip-success">Not found {{.At.Format "2 Jan 2006"}}</span>
                 {{else if eq .Result "blocked"}}<span class="chip chip-error">Blocked {{.At.Format "2 Jan 2006"}}</span>
                 {{else}}<span class="chip chip-neutral">Not searched yet</span>{{end}}
                 {{if .Moved}}<span class="chip chip-info">Moved on since</span>{{end}}

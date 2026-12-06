@@ -6,9 +6,18 @@
         <p class="text-secondary mt-1">Manage your profile and email configuration</p>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Tabs: without JavaScript every section shows, as before -->
+    <div class="settings-tabs" role="tablist" aria-label="Settings sections" hidden>
+        <button type="button" role="tab" data-tab-for="profiles" aria-controls="settings-panel">Profiles</button>
+        <button type="button" role="tab" data-tab-for="email" aria-controls="settings-panel">Email</button>
+        <button type="button" role="tab" data-tab-for="sending" aria-controls="settings-panel">Sending</button>
+        <button type="button" role="tab" data-tab-for="security" aria-controls="settings-panel">Security</button>
+        <button type="button" role="tab" data-tab-for="data" aria-controls="settings-panel">Data</button>
+    </div>
+
+    <div id="settings-panel" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <!-- Profiles Section -->
-        <div class="card p-6">
+        <div class="card p-6" data-tab="profiles">
             <div class="flex items-center gap-3 mb-6">
                 <svg class="w-5 h-5 text-muted flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a4 4 0 00-3-3.87M9 20H4v-2a4 4 0 013-3.87m6-1.13a4 4 0 10-4-4 4 4 0 004 4zm6-2a4 4 0 11-8 0 4 4 0 018 0z"/>
@@ -60,7 +69,7 @@
         </div>
 
         <!-- Email Configuration Section -->
-        <div class="card p-6">
+        <div class="card p-6" data-tab="email">
             <div class="flex items-center gap-3 mb-6">
                 <svg class="w-5 h-5 text-muted flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
@@ -107,7 +116,7 @@
         </div>
 
         <!-- Inbox Monitoring Section -->
-        <div class="card p-6">
+        <div class="card p-6" data-tab="email">
             <div class="flex items-center gap-3 mb-6">
                 <svg class="w-5 h-5 text-muted flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"/>
@@ -183,7 +192,7 @@
 
         <!-- Automation Section -->
         {{with .Automation}}
-        <div class="card p-6" id="automation">
+        <div class="card p-6" id="automation" data-tab="sending">
             <div class="flex items-center gap-3 mb-6">
                 <svg class="w-5 h-5 text-muted flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
@@ -268,7 +277,7 @@
         {{end}}
 
         <!-- Passphrase Section -->
-        <div class="card p-6" id="passphrase">
+        <div class="card p-6" id="passphrase" data-tab="security">
             <div class="flex items-center gap-3 mb-6">
                 <svg class="w-5 h-5 text-muted flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"/>
@@ -311,7 +320,7 @@
         </div>
 
         <!-- Request Options Section -->
-        <div class="card p-6">
+        <div class="card p-6" data-tab="sending">
             <div class="flex items-center gap-3 mb-6">
                 <svg class="w-5 h-5 text-muted flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/>
@@ -376,7 +385,7 @@
         </div>
 
         <!-- Broker List Section: same as `delistd update-brokers` -->
-        <div class="card p-6" id="broker-list">
+        <div class="card p-6" id="broker-list" data-tab="data">
             <div class="flex items-center gap-3 mb-6">
                 <svg class="w-5 h-5 text-muted flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
@@ -400,7 +409,7 @@
         </div>
 
         <!-- Danger Zone -->
-        <div class="card p-6" style="border-color: rgba(239, 68, 68, 0.3);">
+        <div class="card p-6" data-tab="data" style="border-color: rgba(239, 68, 68, 0.3);">
             <div class="flex items-center gap-3 mb-6">
                 <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background: rgba(239, 68, 68, 0.15);">
                     <svg class="w-5 h-5 text-error" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -492,6 +501,42 @@ async function deleteProfile(id) {
         alert('Network error: ' + err.message);
     }
 }
+</script>
+<script>
+(function () {
+    var bar = document.querySelector('.settings-tabs');
+    var panel = document.getElementById('settings-panel');
+    if (!bar || !panel) return;
+    var tabs = Array.prototype.slice.call(bar.querySelectorAll('[role=tab]'));
+    var cards = Array.prototype.slice.call(panel.querySelectorAll('[data-tab]'));
+    function show(name, focus) {
+        if (!tabs.some(function (t) { return t.dataset.tabFor === name; })) name = 'profiles';
+        tabs.forEach(function (t) {
+            var on = t.dataset.tabFor === name;
+            t.setAttribute('aria-selected', on ? 'true' : 'false');
+            t.tabIndex = on ? 0 : -1;
+            if (on) { panel.setAttribute('aria-labelledby', t.id); if (focus) t.focus(); }
+        });
+        cards.forEach(function (c) { c.hidden = c.dataset.tab !== name; });
+        try { history.replaceState(null, '', '#' + name); } catch (e) {}
+    }
+    tabs.forEach(function (t, i) {
+        t.id = 'settings-tab-' + t.dataset.tabFor;
+        t.addEventListener('click', function () { show(t.dataset.tabFor); });
+        t.addEventListener('keydown', function (e) {
+            var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+            if (d) { e.preventDefault(); show(tabs[(i + d + tabs.length) % tabs.length].dataset.tabFor, true); }
+        });
+    });
+    panel.setAttribute('role', 'tabpanel');
+    bar.hidden = false;
+    // A link to a section (#passphrase, #automation) opens the tab it's on.
+    var hash = location.hash.slice(1), start = hash;
+    var target = hash && document.getElementById(hash);
+    if (target && target.closest('[data-tab]')) start = target.closest('[data-tab]').dataset.tab;
+    show(start || 'profiles');
+    if (target && target.scrollIntoView) target.scrollIntoView();
+})();
 </script>
 {{end}}
 

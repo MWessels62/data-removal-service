@@ -33,6 +33,7 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		"WhatsNew":      s.whatsNew(),
 		"RenameNotice":  s.renameNotice(),
 		"PipelineStats": s.getPipelineStats(active.ID),
+		"NextSteps":     s.nextSteps(cfg, active),
 	}
 
 	s.renderWithCSRF(w, r, "dashboard.html", data)

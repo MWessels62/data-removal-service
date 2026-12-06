@@ -78,16 +78,22 @@ func (s *Server) handleBrokerTimeline(w http.ResponseWriter, r *http.Request) {
 	}
 	sort.SliceStable(events, func(i, j int) bool { return events[i].At.Before(events[j].At) })
 
-	now := ""
+	now, nowKind, dueText, dueTone := "", "", "", ""
 	if latest != nil {
 		for _, l := range mustLatest(s, profile.ID) {
 			if strings.EqualFold(l.BrokerID, id) {
-				now = pipelineLabel(string(l.PipelineStatus))
+				nowKind = string(l.PipelineStatus)
+				now = pipelineLabel(nowKind)
+			}
+		}
+		if _, report, err := s.reportFor(profile); err == nil && waitingStatus(nowKind) {
+			if due, ok := replyDeadlines(report)[latest.BrokerID]; ok {
+				dueText, dueTone = dueChip(due, time.Now())
 			}
 		}
 	}
 	s.renderWithCSRF(w, r, "timeline.html", map[string]interface{}{
-		"Title": name, "BrokerName": name, "BrokerID": id, "Now": now, "Events": events,
+		"Title": name, "BrokerName": name, "BrokerID": id, "Now": now, "NowKind": nowKind, "Due": dueText, "DueTone": dueTone, "Events": events,
 	})
 }
 

@@ -58,6 +58,24 @@
         <a href="/brokers" class="btn btn-primary">Send Removal Requests</a>
     </div>
 
+    <!-- What's next: everything waiting on you, most pressing first -->
+    <section class="card p-6 mb-8 next-steps" aria-labelledby="next-steps-title">
+        <h2 id="next-steps-title" class="font-display text-lg font-semibold text-primary">What's next</h2>
+        {{if .NextSteps}}
+        <ul class="next-list">
+            {{range .NextSteps}}
+            <li class="next-item" data-tone="{{.Tone}}">
+                <span class="next-dot dot-{{.Tone}}" aria-hidden="true"></span>
+                <span class="flex-1 min-w-0 text-primary">{{.Text}}</span>
+                <a href="{{.URL}}" class="btn btn-secondary">{{.Action}}</a>
+            </li>
+            {{end}}
+        </ul>
+        {{else}}
+        <p class="text-secondary mt-2">Nothing needs you right now. Brokers usually answer within 1 to 30 days; their replies will show up here when they need you.</p>
+        {{end}}
+    </section>
+
     <!-- Figures: one sheet, no icon tiles -->
     <ul class="figures mb-8">
         <li><a href="/brokers" class="figure-link">
@@ -160,7 +178,7 @@
         <ul class="ledger-rows">
             {{range .RecentHistory}}
             <li>
-                <span class="min-w-0"><span class="font-medium text-primary truncate">{{.BrokerName}}</span> <span class="text-muted text-sm ml-2">{{formatDate .SentAt}}</span></span>
+                <span class="min-w-0"><span class="font-medium text-primary truncate">{{.BrokerName}}</span> <span class="text-muted text-sm ml-2">{{when .SentAt}}</span></span>
                 {{if eq .Status "sent"}}<span class="badge badge-success">Sent</span>{{else}}<span class="badge badge-error">Failed</span>{{end}}
             </li>
             {{end}}

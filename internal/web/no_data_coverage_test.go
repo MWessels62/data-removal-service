@@ -75,7 +75,7 @@ func TestDashboardListsRecentRequestsWithDates(t *testing.T) {
 	}
 	rec := do(t, s, http.MethodGet, "/", false)
 	body := rec.Body.String()
-	if rec.Code != 200 || !strings.Contains(body, "Acme Data") || !strings.Contains(body, "Mar 5, 2026") {
+	if rec.Code != 200 || !strings.Contains(body, "Acme Data") || !strings.Contains(body, "5 Mar 2026") {
 		t.Fatalf("dashboard: status %d, recent request or its date missing", rec.Code)
 	}
 }

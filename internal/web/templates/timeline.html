@@ -3,12 +3,12 @@
     <div>
         <a href="/pipeline" class="text-sm text-muted hover:underline">&larr; Pipeline</a>
         <h1 class="font-display text-2xl font-bold text-primary mt-2">{{.BrokerName}}</h1>
-        {{if .Now}}<p class="text-secondary mt-1">Where it stands: <strong>{{.Now}}</strong></p>{{end}}
+        {{if .Now}}<p class="text-secondary mt-1">Where it stands: <span class="chip chip-{{tone .NowKind}}">{{.Now}}</span>{{with .Due}} <span class="chip chip-{{$.DueTone}}">{{.}}</span>{{end}}</p>{{end}}
     </div>
     <ol class="timeline">
         {{range .Events}}
         <li class="timeline-item" data-kind="{{.Kind}}">
-            <p class="text-xs text-muted">{{formatTime .At}}</p>
+            <p class="text-xs text-muted">{{when .At}}</p>
             <p class="font-semibold text-primary">{{.Title}}</p>
             {{if .Detail}}<p class="text-sm text-secondary break-all">{{.Detail}}</p>{{end}}
             {{if .URL}}<a href="{{.URL}}" class="text-sm underline"{{if eq .Kind "search"}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Link}}</a>{{end}}
