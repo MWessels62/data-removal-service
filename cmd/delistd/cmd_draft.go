@@ -8,6 +8,7 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
+	"github.com/drumandbytes/delistd/internal/email"
 	"github.com/drumandbytes/delistd/internal/history"
 	emailtmpl "github.com/drumandbytes/delistd/internal/template"
 	"github.com/spf13/cobra"
@@ -125,11 +126,14 @@ func runDraftForStage(args []string, output string, regions, categories []string
 			}
 			fmt.Println()
 		}
-		email, err := renderRequest(engine, stage, tmpl, activeProfile.Profile, b)
+		email, err := renderRequestWith(engine, stage, tmpl, activeProfile.Profile, b, draftOpts(cfg, stage, activeProfile, b))
 		if err != nil {
 			return fmt.Errorf("failed to render email for %s: %w", b.ID, err)
 		}
 		fmt.Printf("To: %s\n", b.Email)
+		if email.ReplyTo != "" {
+			fmt.Printf("Reply-To: %s\n", email.ReplyTo)
+		}
 		fmt.Printf("Subject: %s\n\n", email.Subject)
 		fmt.Println(email.Body)
 		fmt.Println("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
@@ -147,7 +151,7 @@ func runDraftForStage(args []string, output string, regions, categories []string
 			skipped++
 			continue
 		}
-		email, err := renderRequest(engine, stage, tmpl, activeProfile.Profile, b)
+		email, err := renderRequestWith(engine, stage, tmpl, activeProfile.Profile, b, draftOpts(cfg, stage, activeProfile, b))
 		if err != nil {
 			return fmt.Errorf("failed to render email for %s: %w", b.ID, err)
 		}
@@ -166,4 +170,12 @@ func runDraftForStage(args []string, output string, regions, categories []string
 	}
 	fmt.Printf("   Open each in your mail client, send it, then: %s <broker-id>\n", markSent)
 	return nil
+}
+
+// draftOpts gives a check its plus address when options.check_plus_address is on.
+func draftOpts(cfg *config.Config, stage history.Stage, p config.NamedProfile, b broker.Broker) email.RequestOptions {
+	if stage != history.StageCheck {
+		return email.RequestOptions{}
+	}
+	return email.RequestOptions{ReplyTo: cfg.Options.CheckReplyTo(p.Email, b.ID)}
 }

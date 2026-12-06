@@ -8,7 +8,7 @@ change; the ones that do are broker-level facts, recorded in `data/brokers.yaml`
 Replies land in the mailbox you sent from. `delistd monitor` is the automated path:
 it pulls broker-domain mail over IMAP (a sender counts as a broker's when its
 domain is the broker's email or website domain, or a subdomain of one, such as
-`verifications.intelius.com` for `intelius.com`, or a domain in its `reply_domains`;
+`verifications.intelius.com` for `intelius.com`, or a domain in its `reply_domains`, or the broker's own name on a hosted helpdesk such as `spokeo.zendesk.com` (Zendesk, Freshdesk, Zoho Desk, Help Scout), or a reply addressed to `you+<broker-id>@...` when `check_plus_address` is on;
 never a subdomain of a shared mail provider such as `gmail.com`), classifies each one (a "no data held" reply that says
 it doesn't cover publicly available information, as people-search sites write, always
 goes to Needs Review: nothing held for your email doesn't mean the public listing is

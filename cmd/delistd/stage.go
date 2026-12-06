@@ -48,13 +48,9 @@ func requestTemplate(stage history.Stage, removalTemplate string, b broker.Broke
 	return removalTemplate
 }
 
-// renderRequest renders the request for b in this step. A check always uses
-// the minimal profile.
-func renderRequest(engine *emailtmpl.Engine, stage history.Stage, removalTemplate string, p config.Profile, b broker.Broker) (*emailtmpl.Email, error) {
-	return renderRequestWith(engine, stage, removalTemplate, p, b, email.RequestOptions{})
-}
-
-// renderRequestWith is renderRequest for a reminder or a minimal removal letter.
+// renderRequestWith renders the request for b in this step: a check always
+// uses the minimal profile, with a reminder, plus address or minimal removal
+// letter as opts says.
 func renderRequestWith(engine *emailtmpl.Engine, stage history.Stage, removalTemplate string, p config.Profile, b broker.Broker, opts email.RequestOptions) (*emailtmpl.Email, error) {
 	return email.RenderRequest(engine, stage, requestTemplate(stage, removalTemplate, b), p, b, opts)
 }

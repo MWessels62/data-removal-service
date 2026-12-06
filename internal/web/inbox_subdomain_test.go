@@ -8,6 +8,7 @@ import (
 
 	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/history"
+	"github.com/drumandbytes/delistd/internal/imaptest"
 )
 
 // A broker's reply from a subdomain of its address (Intelius answers from
@@ -59,5 +60,22 @@ func TestInboxScanMatchesReplyDomains(t *testing.T) {
 	latest, err := s.historyStore.LatestRequests("default")
 	if err != nil || len(latest) != 1 || latest[0].PipelineStatus != history.PipelineNoData {
 		t.Errorf("CC pipeline = %+v (%v), want no_data_held", latest, err)
+	}
+}
+
+// A reply to a plus-addressed check is matched by its tag even from a
+// domain no broker is known by.
+func TestInboxScanMatchesPlusTag(t *testing.T) {
+	srv := imaptest.Start(t, false)
+	srv.DeliverTo(t, "INBOX", "officer@ticketing.example", "me+za-bureau@example.com", "Your request", "We have no data linked to your email.")
+	s := withInbox(t, srv.Inbox)
+	s.brokers().Brokers = append(s.brokers().Brokers,
+		broker.Broker{ID: "za-bureau", Name: "ZA Bureau", Email: "io@za-bureau.example", Region: "global"})
+	if body := do(t, s, http.MethodPost, "/api/inbox/scan", true).Body.String(); !strings.Contains(body, "Found 1 broker email") {
+		t.Fatalf("scan: %s", body)
+	}
+	got, _ := s.historyStore.GetBrokerResponses("default", "", false, 10)
+	if len(got) != 1 || got[0].BrokerID != "za-bureau" {
+		t.Errorf("replies = %+v", got)
 	}
 }

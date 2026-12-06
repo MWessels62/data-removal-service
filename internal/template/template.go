@@ -20,6 +20,9 @@ var embeddedTemplates embed.FS
 
 // EmailData contains all data available to email templates
 type EmailData struct {
+	// ReplyTo is the address the letter asks the broker to reply to: the
+	// profile's email, or a check's plus address.
+	ReplyTo string
 	// User profile
 	FirstName      string
 	LastName       string
@@ -54,6 +57,9 @@ type EmailData struct {
 type Email struct {
 	Subject string
 	Body    string
+	// ReplyTo, when set, is the Reply-To header the letter goes out with
+	// (a check's plus address, see options.check_plus_address).
+	ReplyTo string
 }
 
 // Engine handles email template rendering
@@ -201,20 +207,32 @@ func (e *Engine) CustomLaw() string {
 // minimal profile (name, other names, email), whatever the template asks for.
 // Every check, sent or previewed, goes through here.
 func (e *Engine) RenderCheck(templateName string, profile config.Profile, b broker.Broker) (*Email, error) {
-	return e.Render(templateName, profile.Minimal(), b)
+	return e.RenderCheckWith(templateName, profile, b, "", time.Time{})
+}
+
+// RenderCheckWith is RenderCheck with a reply address (a plus address; ""
+// keeps the profile's email) and, for the one reminder, the date of the
+// unanswered check (zero for a first check).
+func (e *Engine) RenderCheckWith(templateName string, profile config.Profile, b broker.Broker, replyTo string, reminderOf time.Time) (*Email, error) {
+	mail, err := e.render(templateName, profile.Minimal(), b, replyTo)
+	if err != nil {
+		return nil, err
+	}
+	if replyTo != "" {
+		mail.ReplyTo = replyTo
+	}
+	if !reminderOf.IsZero() {
+		mail.Subject = "Reminder: " + mail.Subject
+		mail.Body = fmt.Sprintf("I sent you the request below on %s and have not had a reply. Please answer it.\n\n", reminderOf.Format("2 January 2006")) + mail.Body
+	}
+	return mail, nil
 }
 
 // RenderCheckReminder is the one reminder for a check that went unanswered:
 // the same letter, with the minimal profile, marked as a reminder of the one
 // sent on firstSent.
 func (e *Engine) RenderCheckReminder(templateName string, profile config.Profile, b broker.Broker, firstSent time.Time) (*Email, error) {
-	mail, err := e.RenderCheck(templateName, profile, b)
-	if err != nil {
-		return nil, err
-	}
-	mail.Subject = "Reminder: " + mail.Subject
-	mail.Body = fmt.Sprintf("I sent you the request below on %s and have not had a reply. Please answer it.\n\n", firstSent.Format("2 January 2006")) + mail.Body
-	return mail, nil
+	return e.RenderCheckWith(templateName, profile, b, "", firstSent)
 }
 
 // RenderMinimal renders a removal request with your name and email only
@@ -225,6 +243,15 @@ func (e *Engine) RenderMinimal(templateName string, profile config.Profile, b br
 
 // Render generates an email from a template
 func (e *Engine) Render(templateName string, profile config.Profile, b broker.Broker) (*Email, error) {
+	return e.render(templateName, profile, b, "")
+}
+
+// render is Render with the address the letter asks the broker to reply to
+// ("" = the profile's email).
+func (e *Engine) render(templateName string, profile config.Profile, b broker.Broker, replyTo string) (*Email, error) {
+	if replyTo == "" {
+		replyTo = profile.Email
+	}
 	e.mu.RLock()
 	tmpl, ok := e.templates[templateName]
 	customSubject := e.subject
@@ -239,6 +266,7 @@ func (e *Engine) Render(templateName string, profile config.Profile, b broker.Br
 		LastName:       profile.LastName,
 		FullName:       profile.FullName(),
 		Email:          profile.Email,
+		ReplyTo:        replyTo,
 		OtherEmails:    strings.Join(profile.AdditionalEmails, ", "),
 		OtherNames:     strings.Join(profile.NameVariants, ", "),
 		OtherAddresses: strings.Join(profile.PreviousAddresses, "; "),

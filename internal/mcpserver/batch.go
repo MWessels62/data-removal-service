@@ -105,6 +105,7 @@ func (s *Service) prepare(_ context.Context, in prepareInput) (map[string]any, e
 		if err != nil {
 			return nil, err
 		}
+		opts.ReplyTo = cfg.Options.CheckReplyTo(p.Email, id)
 		mail, err := email.RenderRequest(engine, history.StageCheck, template.CheckTemplateFor(*b), p.Profile, *b, opts)
 		if err != nil {
 			return nil, err

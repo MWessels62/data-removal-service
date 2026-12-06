@@ -53,3 +53,24 @@ func TestBrokerForDomainUsesReplyDomains(t *testing.T) {
 		}
 	}
 }
+
+func TestBrokerForHelpdeskDomain(t *testing.T) {
+	m := NewMonitor(config.InboxConfig{}, []broker.Broker{
+		{ID: "spokeo", Name: "Spokeo", Email: "privacy@spokeo.com", Website: "https://www.spokeo.com"},
+		{ID: "acme-us", Name: "Acme US", Email: "privacy@acme.com"},
+		{ID: "acme-eu", Name: "Acme EU", Email: "privacy@acme.eu"},
+	})
+	for domain, want := range map[string]string{
+		"spokeo.zendesk.com":      "spokeo",
+		"spokeo.freshdesk.com":    "spokeo",
+		"acme.zendesk.com":        "", // two brokers named acme: ambiguous
+		"unknown.zendesk.com":     "",
+		"zendesk.com":             "",
+		"mail.spokeo.zendesk.com": "",
+	} {
+		b, _ := brokerForDomain(m.brokers, domain)
+		if b.ID != want {
+			t.Errorf("brokerForDomain(%q) = %q, want %q", domain, b.ID, want)
+		}
+	}
+}

@@ -81,3 +81,45 @@ func TestSearchAgainDueShowsOnSearchSites(t *testing.T) {
 		t.Error("Action Required doesn't list the site due a new search")
 	}
 }
+
+func TestComplaintInActionRequired(t *testing.T) {
+	s := checkServer(t, smtptest.Start(t), nil)
+	seedWebCheck(t, s, "za-one", time.Now().AddDate(0, 0, -40), "smtp", history.PipelineCheckSent)
+	pipe := checkGET(s, "/pipeline").Body.String()
+	if !strings.Contains(pipe, "Prepare complaint") || !strings.Contains(pipe, `href="/complaints/za-one"`) {
+		t.Error("Action Required doesn't offer the complaint")
+	}
+	if body := checkGET(s, "/complaints/za-one").Body.String(); !strings.Contains(body, "Complaint about") {
+		t.Errorf("complaint page: %.200s", body)
+	}
+	if rec := checkGET(s, "/complaints/za-two"); rec.Code != http.StatusNotFound {
+		t.Errorf("no-complaint broker: %d", rec.Code)
+	}
+}
+
+func TestBrokerTimeline(t *testing.T) {
+	s := checkServer(t, smtptest.Start(t), nil)
+	now := time.Now()
+	seedWebCheck(t, s, "za-one", now.AddDate(0, 0, -40), "smtp", history.PipelineCheckSent)
+	seedWebCheck(t, s, "za-one", now.AddDate(0, 0, -5), "smtp", history.PipelineCheckSent) // the reminder
+	if err := s.historyStore.AddBrokerResponse(&history.BrokerResponse{ProfileID: "default", BrokerID: "za-one", BrokerName: "za-one",
+		ResponseType: "identity_required", EmailSubject: "Please send your ID", ReceivedAt: now.AddDate(0, 0, -2)}); err != nil {
+		t.Fatal(err)
+	}
+	page := checkGET(s, "/brokers/za-one/timeline").Body.String()
+	order := []string{"Check sent", "Reminder sent", "Reply: Wants ID", "Please send your ID"}
+	last := -1
+	for _, want := range order {
+		at := strings.Index(page, want)
+		if at < 0 || at < last {
+			t.Errorf("%q missing or out of order", want)
+		}
+		last = at
+	}
+	if rec := checkGET(s, "/brokers/nobody/timeline"); rec.Code != http.StatusNotFound {
+		t.Errorf("unknown broker: %d", rec.Code)
+	}
+	if !strings.Contains(checkGET(s, "/pipeline?view=requests").Body.String(), `href="/brokers/za-one/timeline"`) {
+		t.Error("the broker's name in the Pipeline doesn't open its timeline")
+	}
+}

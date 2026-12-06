@@ -1,0 +1,28 @@
+{{define "content"}}
+<div class="max-w-2xl mx-auto space-y-6 fade-in-up">
+    <div>
+        <a href="/pipeline" class="text-sm text-muted hover:underline">&larr; Pipeline</a>
+        <h1 class="font-display text-2xl font-bold text-primary mt-2">{{.BrokerName}}</h1>
+        {{if .Now}}<p class="text-secondary mt-1">Where it stands: <strong>{{.Now}}</strong></p>{{end}}
+    </div>
+    <ol class="timeline">
+        {{range .Events}}
+        <li class="timeline-item" data-kind="{{.Kind}}">
+            <p class="text-xs text-muted">{{formatTime .At}}</p>
+            <p class="font-semibold text-primary">{{.Title}}</p>
+            {{if .Detail}}<p class="text-sm text-secondary break-all">{{.Detail}}</p>{{end}}
+            {{if .URL}}<a href="{{.URL}}" class="text-sm underline"{{if eq .Kind "search"}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Link}}</a>{{end}}
+        </li>
+        {{end}}
+    </ol>
+</div>
+<style>
+.timeline { list-style:none; margin:0; padding:0 0 0 18px; border-left:2px solid var(--border); }
+.timeline-item { position:relative; padding:0 0 18px 14px; }
+.timeline-item::before { content:""; position:absolute; left:-25px; top:4px; width:12px; height:12px; border-radius:50%; background:var(--bg-surface); border:2px solid var(--accent-solid); }
+.timeline-item[data-kind="reply"]::before { background:var(--accent-solid); }
+.timeline-item[data-kind="problem"]::before { border-color:var(--error); }
+</style>
+{{end}}
+
+{{template "layout" .}}

@@ -352,6 +352,9 @@ func (s *Server) processSendJobForStage(job *Job, toSend []BrokerWithStatus, sen
 		if d := due[b.ID]; d.Kind == history.DueReminder {
 			opts.ReminderOf = d.Since
 		}
+		if stage == history.StageCheck {
+			opts.ReplyTo = cfg.Options.CheckReplyTo(activeProfile.Email, b.ID)
+		}
 		record, err := s.sendForStage(ctx, sender, stage, cfg, activeProfile, b.Broker, opts)
 		cancel()
 		if err != nil {

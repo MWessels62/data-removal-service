@@ -246,3 +246,53 @@ func TestAutoRemoveAllUnchanged(t *testing.T) {
 		t.Error("remove_all should send the full letter as before")
 	}
 }
+
+// check_plus_address: the check asks for replies at you+<broker>@..., with
+// that as Reply-To, and keeps your plain address for the broker's lookup.
+func TestCheckPlusAddress(t *testing.T) {
+	rl := smtptest.Start(t)
+	e := newCheckEnv(t, checkConfig(rl, "  check_plus_address: true\n"))
+	if _, err := e.run(t, "", "send", "--stage", "check", "--broker", "za-one"); err != nil {
+		t.Fatal(err)
+	}
+	msg := messageTo(t, rl, "io@za-one.example")
+	for _, want := range []string{"Reply-To: thandi+za-one@example.invalid", "Please reply in writing to thandi+za-one@example.invalid", "Email address: thandi@example.invalid"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("message is missing %q:\n%s", want, msg)
+		}
+	}
+	mustNotLeak(t, "a plus-addressed check", msg)
+
+	// A removal request is unchanged.
+	if _, err := e.run(t, "", "send", "--broker", "eu-one"); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(messageTo(t, rl, "dpo@eu-one.example"), "Reply-To:") {
+		t.Error("a removal request got a Reply-To")
+	}
+}
+
+// A check unanswered past its deadline gets a complaint pack that follows the
+// Information Regulator's Form 5 for a South African profile.
+func TestComplaintCommand(t *testing.T) {
+	e := newCheckEnv(t, checkConfig(smtptest.Start(t), ""))
+	seedCheck(t, openStore(t, e), "za-one", time.Now().AddDate(0, 0, -40), history.PipelineCheckSent)
+	out, err := e.run(t, "", "complaint")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, out, "1 broker(s) past their reply deadline", "za-one")
+	path := filepath.Join(t.TempDir(), "c.html")
+	if _, err := e.run(t, "", "complaint", "za-one", "-o", path); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(path)
+	for _, want := range []string{"eService Portal", "Form 5", "section 23(1)(a) of POPIA", "Testperson", "add it yourself"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("pack misses %q", want)
+		}
+	}
+	if _, err := e.run(t, "", "complaint", "za-two"); err == nil {
+		t.Error("a broker with no requests got a complaint")
+	}
+}

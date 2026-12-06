@@ -34,16 +34,17 @@ type RequestOptions struct {
 	// Minimal, for a removal request, renders it with your name and email
 	// only (options.unverifiable_brokers: minimal).
 	Minimal bool
+	// ReplyTo, for a check, is the plus address it asks the broker to reply
+	// to and sets as Reply-To (options.check_plus_address).
+	ReplyTo string
 }
 
 // RenderRequest renders the request for b in this step: every send, preview
 // and hand-send goes through it. A check always uses the minimal profile.
 func RenderRequest(eng *template.Engine, stage history.Stage, tmpl string, p config.Profile, b broker.Broker, opts RequestOptions) (*template.Email, error) {
 	switch {
-	case stage == history.StageCheck && !opts.ReminderOf.IsZero():
-		return eng.RenderCheckReminder(tmpl, p, b, opts.ReminderOf)
 	case stage == history.StageCheck:
-		return eng.RenderCheck(tmpl, p, b)
+		return eng.RenderCheckWith(tmpl, p, b, opts.ReplyTo, opts.ReminderOf)
 	case opts.Minimal:
 		return eng.RenderMinimal(tmpl, p, b)
 	}
@@ -67,7 +68,7 @@ func SendRequestWith(ctx context.Context, s *SMTPSender, eng *template.Engine, s
 	if err != nil {
 		return nil, fmt.Errorf("failed to render template: %w", err)
 	}
-	result := s.Send(ctx, Message{To: b.Email, From: from, Subject: rendered.Subject, Body: rendered.Body})
+	result := s.Send(ctx, Message{To: b.Email, From: from, Subject: rendered.Subject, Body: rendered.Body, ReplyTo: rendered.ReplyTo})
 
 	record := &history.Record{
 		ProfileID:      np.ID,

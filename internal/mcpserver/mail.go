@@ -136,6 +136,9 @@ func (s *Service) sendEmail(ctx context.Context, batchID, brokerID string, stage
 		}
 		opts = dueOpts
 	}
+	if stage == history.StageCheck {
+		opts.ReplyTo = p.Config.Options.CheckReplyTo(p.Profile.Email, b.ID)
+	}
 	if stage == history.StageRemove && !last[b.ID].IsZero() && time.Since(last[b.ID]) < history.ResendCooldown {
 		return map[string]any{"sent": false, "skipped": "cooldown"}, nil
 	}

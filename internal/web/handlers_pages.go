@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/evidence"
 	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/drumandbytes/delistd/internal/inbox"
@@ -463,4 +464,47 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="delistd-evidence-%s-%s.%s"`, profile.ID, now.Format("2006-01-02"), format))
 	_, _ = w.Write(data)
+}
+
+// complaintReport is the active profile's evidence report.
+func (s *Server) complaintReport(r *http.Request) (config.NamedProfile, evidence.EvidenceReport, error) {
+	return s.reportFor(s.activeProfile(r))
+}
+
+// reportFor is the evidence report for profile.
+func (s *Server) reportFor(profile config.NamedProfile) (config.NamedProfile, evidence.EvidenceReport, error) {
+	if s.historyStore == nil {
+		return profile, evidence.EvidenceReport{}, fmt.Errorf("history database not available")
+	}
+	requests, err := s.historyStore.GetAllRequests(profile.ID)
+	if err != nil {
+		return profile, evidence.EvidenceReport{}, err
+	}
+	responses, err := s.historyStore.GetBrokerResponsesForExport(profile.ID)
+	if err != nil {
+		return profile, evidence.EvidenceReport{}, err
+	}
+	return profile, evidence.Build(profile.Profile, requests, responses, s.brokers(), s.tmplEngine, time.Time{}, time.Now()), nil
+}
+
+// handleComplaint serves a broker's printable complaint pack: the web side
+// of 'delistd complaint <broker-id>'.
+func (s *Server) handleComplaint(w http.ResponseWriter, r *http.Request) {
+	profile, report, err := s.complaintReport(r)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	c, err := evidence.BuildComplaint(profile.Profile, report, chi.URLParam(r, "brokerID"), time.Now())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	html, err := evidence.RenderComplaintHTML(c)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	_, _ = w.Write(html)
 }

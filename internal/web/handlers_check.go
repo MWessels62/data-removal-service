@@ -82,7 +82,7 @@ func (s *Server) handleCheckPage(w http.ResponseWriter, r *http.Request) {
 	due := s.dueChecks(cfg, active.ID)
 	for _, b := range s.checkCandidates(cfg, active, splitBrokerIDs(v.Extra), v.Region) {
 		tmpl := emailtmpl.CheckTemplateFor(b)
-		var opts email.RequestOptions
+		opts := email.RequestOptions{ReplyTo: cfg.Options.CheckReplyTo(active.Email, b.ID)}
 		row := checkRow{ID: b.ID, Name: b.Name, To: b.Email, Kind: checkKind(tmpl), OptOutURL: b.OptOutURL, Status: "Not checked yet"}
 		if st, ok := statuses[b.ID]; ok {
 			row.LastSent = st.LastSent

@@ -11,6 +11,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/drumandbytes/delistd/internal/evidence"
 	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/drumandbytes/delistd/internal/inbox"
 )
@@ -87,6 +88,33 @@ type pipelineCardGroup struct {
 	Label string
 	Cards []pipelineCard
 }
+
+// Visible is the group's cards worth showing: those with something in them,
+// and the one being filtered on. Empty cards only added noise.
+func (g pipelineCardGroup) Visible() []pipelineCard { return visibleCards(g.Cards) }
+
+// Total is how many brokers the group's cards hold.
+func (g pipelineCardGroup) Total() int {
+	n := 0
+	for _, c := range g.Cards {
+		n += c.Count
+	}
+	return n
+}
+
+func visibleCards(cards []pipelineCard) []pipelineCard {
+	var out []pipelineCard
+	for _, c := range cards {
+		if c.Count > 0 || c.Active {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// VisibleCards is visibleCards for the flat row of cards.
+func (v pipelineView) VisibleCards() []pipelineCard { return visibleCards(v.Cards) }
+
 type pipelineView struct {
 	Filter pipelineFilter
 	// Cards is every card in display order. Groups is the same cards under
@@ -379,6 +407,27 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 					item.URL, item.Action = "/pipeline/search#site-"+d.BrokerID, "Search again"
 				}
 				v.Items = append(v.Items, item)
+			}
+		}
+		// Brokers past their reply deadline without an answer: a complaint pack.
+		if f.View != "requests" && !f.NeedsReview {
+			if cfg := s.getConfig(); cfg != nil {
+				if p, err := cfg.GetProfile(profileID); err == nil {
+					if _, report, err := s.reportFor(p); err == nil {
+						for _, b := range evidence.ComplaintCandidates(report) {
+							if !matches(b.BrokerName, b.BrokerID) {
+								continue
+							}
+							due := b.DeadlineDate
+							if !b.PastDeadline {
+								due = b.CheckDeadlineDate
+							}
+							v.Items = append(v.Items, pipelineItem{BrokerName: b.BrokerName, BrokerID: b.BrokerID, Kind: "complaint", Label: "Past deadline",
+								Snippet: "Its reply was due " + due.Format("2 Jan 2006") + " and hasn't come. You can complain to the regulator: the pack fills in the form and gathers your evidence.",
+								URL:     "/complaints/" + url.PathEscape(b.BrokerID), Action: "Prepare complaint", At: *due})
+						}
+					}
+				}
 			}
 		}
 		sort.SliceStable(v.Items, func(i, j int) bool {

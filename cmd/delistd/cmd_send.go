@@ -295,6 +295,9 @@ func runSend() error {
 		if d := due[b.ID]; stage == history.StageCheck && d.Kind == history.DueReminder {
 			o.ReminderOf = d.Since
 		}
+		if stage == history.StageCheck {
+			o.ReplyTo = cfg.Options.CheckReplyTo(activeProfile.Email, b.ID)
+		}
 		o.Minimal = stage == history.StageRemove && minimalLetters
 		return o
 	}
@@ -503,7 +506,11 @@ func runSendManual(cfg *config.Config, activeProfile config.NamedProfile, broker
 			skipped++
 			continue
 		}
-		fmt.Printf("From: %s\nTo: %s\nSubject: %s\n\n%s\n", from, b.Email, email.Subject, email.Body)
+		if email.ReplyTo != "" {
+			fmt.Printf("From: %s\nTo: %s\nReply-To: %s\nSubject: %s\n\n%s\n", from, b.Email, email.ReplyTo, email.Subject, email.Body)
+		} else {
+			fmt.Printf("From: %s\nTo: %s\nSubject: %s\n\n%s\n", from, b.Email, email.Subject, email.Body)
+		}
 
 		ans := strings.ToLower(prompt(reader, "Sent it? [s]ent / [n]ext / [q]uit: "))
 		switch {

@@ -11,6 +11,7 @@ type Message struct {
 	From    string
 	Subject string
 	Body    string
+	ReplyTo string // optional Reply-To header
 }
 
 type Result struct {

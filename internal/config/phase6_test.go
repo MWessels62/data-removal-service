@@ -65,3 +65,20 @@ func TestLoginIdleMinutes(t *testing.T) {
 		t.Error("5000 minutes accepted")
 	}
 }
+
+func TestPlusAddress(t *testing.T) {
+	for in, want := range map[[2]string]string{
+		{"jane@gmail.com", "experian-south-africa"}: "jane+experian-south-africa@gmail.com",
+		{"jane+old@gmail.com", "xds"}:               "jane+xds@gmail.com",
+		{"Jane@Gmail.com", "Odd ID!"}:               "Jane+odd-id@Gmail.com",
+		{"not-an-address", "xds"}:                   "",
+		{"jane@gmail.com", "!!!"}:                   "",
+	} {
+		if got := PlusAddress(in[0], in[1]); got != want {
+			t.Errorf("PlusAddress(%q, %q) = %q, want %q", in[0], in[1], got, want)
+		}
+	}
+	if (Options{}).CheckReplyTo("jane@gmail.com", "xds") != "" {
+		t.Error("CheckReplyTo without the option")
+	}
+}

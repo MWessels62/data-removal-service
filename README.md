@@ -278,6 +278,7 @@ On Windows, build it as `delistd.exe` instead (`go build -o delistd.exe ./cmd/de
 | `delistd send --stage check` | Send the check (name and email only) to the brokers scoped to your country, plus due reminders and re-checks |
 | `delistd mark-checked` | Record your own search of a people-search site: `--found <link>`, `--not-found` or `--blocked` |
 | `delistd advance` | Send removal requests to the brokers whose check says they hold data, after you approve each one |
+| `delistd complaint` | List brokers past their reply deadline; `delistd complaint <id>` writes a printable complaint pack for the regulator |
 | `delistd review` | List replies waiting under Needs Review; `--accept <id>` moves the broker to what the reply says, `--dismiss <id>` changes nothing |
 | `delistd export` | Write an evidence report (HTML/JSON) of every request and reply — for a DPA/noyb complaint |
 | `delistd confirm` | Click confirmation links found in broker emails |

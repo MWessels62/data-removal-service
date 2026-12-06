@@ -5,9 +5,10 @@
     <div class="pipeline-steps">
         {{range .Groups}}
         <div>
-            <p class="pipeline-step-label" aria-hidden="true">{{.Label}}</p>
+            <p class="pipeline-step-label" aria-hidden="true">{{.Label}}{{if .Total}} <span class="pipeline-step-total">&middot; {{.Total}}</span>{{end}}</p>
+            {{if .Visible}}
             <nav class="pipeline-stats" aria-label="{{.Label}} status filters">
-                {{range .Cards}}
+                {{range .Visible}}
                 <a href="{{.URL}}" hx-get="{{.URL}}" hx-target="#pipeline-content" hx-swap="outerHTML" hx-push-url="true"
                    hx-sync="#pipeline-content:replace" class="pipeline-stat {{if .Active}}selected{{end}}" {{if .Active}}aria-current="true"{{end}}>
                     <span class="text-xs text-muted">{{.Label}}</span>
@@ -15,12 +16,16 @@
                 </a>
                 {{end}}
             </nav>
+            {{else}}
+            <p class="pipeline-step-empty text-sm text-muted">Nothing here yet</p>
+            {{end}}
         </div>
         {{end}}
     </div>
     {{else}}
+    {{if .VisibleCards}}
     <nav class="pipeline-stats" aria-label="Pipeline status filters">
-        {{range .Cards}}
+        {{range .VisibleCards}}
         <a href="{{.URL}}" hx-get="{{.URL}}" hx-target="#pipeline-content" hx-swap="outerHTML" hx-push-url="true"
            hx-sync="#pipeline-content:replace" class="pipeline-stat {{if .Active}}selected{{end}}" {{if .Active}}aria-current="true"{{end}}>
             <span class="text-xs text-muted">{{.Label}}</span>
@@ -28,6 +33,7 @@
         </a>
         {{end}}
     </nav>
+    {{end}}
     {{end}}
 
     <section class="card p-6 mt-6" aria-labelledby="pipeline-results-heading">
@@ -112,7 +118,7 @@
             <article class="pipeline-result" data-kind="{{.Kind}}">
                 <div class="pipeline-result-main">
                     <div class="pipeline-result-title">
-                        <a href="{{.URL}}" class="font-semibold text-primary hover:underline">{{.BrokerName}}</a>
+                        {{if .BrokerID}}<a href="/brokers/{{.BrokerID}}/timeline" class="font-semibold text-primary hover:underline" title="Everything with {{.BrokerName}}, in date order">{{.BrokerName}}</a>{{else}}<a href="{{.URL}}" class="font-semibold text-primary hover:underline">{{.BrokerName}}</a>{{end}}
                         <span class="chip {{if or (eq .Kind "success") (eq .Kind "confirmed")}}chip-success{{else if or (eq .Kind "no_data_held") (eq .Kind "check_not_found")}}chip-info{{else if or (eq .Kind "rejected") (eq .Kind "failed") (eq .Kind "bounced")}}chip-error{{else if or (eq .Kind "check_needs_you") (eq .Kind "check_holds_data") (eq .Kind "check_no_reply") (eq .Kind "holds_data") (eq .Kind "identity_required")}}chip-warning{{else}}chip-neutral{{end}}">{{.Label}}</span>{{if and $.ShowCheck .Step}} <span class="chip chip-neutral">{{.Step}}</span>{{end}}
                         {{if .NeedsReview}}<span class="chip chip-warning">Needs review</span>{{end}}
                     </div>

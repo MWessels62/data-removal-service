@@ -17,6 +17,8 @@ Everything a person needs should be doable from either surface. This is the stat
 | Send the check (Step 1: name and email only) | `send --stage check` | Pipeline, Run check |
 | Hand-send a check | `draft --stage check`, `mark-sent --stage check` | Run check (manual mode), Mark sent |
 | Record your own search of a people-search site (Step 1) | `mark-checked` | Pipeline, Search sites |
+| Complaint pack for a broker past its reply deadline | `complaint [<broker-id>]` | Pipeline, Action Required: Prepare complaint |
+| A broker's history, in date order | `export` (the whole profile) | Pipeline, the broker's name opens its timeline |
 | Accept or dismiss a reply waiting under Needs Review | `review --accept <id>`, `review --dismiss <id>` | Pipeline, Review response: Accept / Dismiss |
 | See check follow-ups that are due (reminders, re-checks, sites to search again) | `pipeline` | Pipeline, Action Required; Run check; Search sites |
 | Send due reminders and re-checks | `send --stage check` | Run check (due brokers ticked) |

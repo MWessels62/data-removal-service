@@ -59,7 +59,7 @@ func cardCount(t *testing.T, body, label string) int {
 	re := regexp.MustCompile(regexp.QuoteMeta(label) + `</span>\s*<span class="num text-2xl text-primary">(\d+)</span>`)
 	m := re.FindStringSubmatch(body)
 	if m == nil {
-		t.Fatalf("no card labelled %q in the page", label)
+		return 0 // empty cards are hidden
 	}
 	n, _ := strconv.Atoi(m[1])
 	return n
@@ -185,5 +185,24 @@ func TestPipelineLabelsForTheCheckStatuses(t *testing.T) {
 	}
 	if stepLabel(history.StageCheck) != "Check" || stepLabel(history.StageRemove) != "Removal" || stepLabel("") != "Removal" {
 		t.Error("stepLabel should call anything but a check a removal")
+	}
+}
+
+// Empty cards are left out, and a step with nothing in it says so once.
+func TestPipelineHidesEmptyCards(t *testing.T) {
+	s := checkStepServer(t, func(c *config.Config) { c.Options.Flow = config.FlowCheckFirst })
+	addCheck(t, s, "waiting", time.Hour, history.PipelineCheckSent)
+	body := pipelineGET(s, "/pipeline", false).Body.String()
+	for _, hidden := range []string{">Needs You<", ">Email Sent<", ">Rejected<"} {
+		if strings.Contains(body, hidden) {
+			t.Errorf("an empty card %s is shown", hidden)
+		}
+	}
+	if !strings.Contains(body, ">Check Sent<") || !strings.Contains(body, "Nothing here yet") || !strings.Contains(body, `pipeline-step-total">&middot; 1`) {
+		t.Error("the step with a broker should show its card and total, the empty steps one quiet line")
+	}
+	// The card being filtered on stays, even when empty.
+	if drill := pipelineGET(s, "/pipeline?view=requests&status=check_no_reply", false).Body.String(); !strings.Contains(drill, ">No Reply<") {
+		t.Error("the selected empty card disappeared")
 	}
 }

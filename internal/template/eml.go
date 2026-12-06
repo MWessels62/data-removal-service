@@ -15,6 +15,9 @@ func FormatEML(from, to string, email *Email) []byte {
 		fmt.Fprintf(&b, "From: %s\r\n", from)
 	}
 	fmt.Fprintf(&b, "To: %s\r\n", to)
+	if email.ReplyTo != "" && !strings.ContainsAny(email.ReplyTo, "\r\n") {
+		fmt.Fprintf(&b, "Reply-To: %s\r\n", email.ReplyTo)
+	}
 	fmt.Fprintf(&b, "Subject: %s\r\n", email.Subject)
 	b.WriteString("MIME-Version: 1.0\r\n")
 	b.WriteString("Content-Type: text/plain; charset=utf-8\r\n")

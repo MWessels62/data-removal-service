@@ -426,6 +426,37 @@ type Options struct {
 	// LoginIdleMinutes logs the web UI out of encrypted profiles after this
 	// long without use. 0 = 30.
 	LoginIdleMinutes int `yaml:"login_idle_minutes,omitempty"`
+	// CheckPlusAddress sends each check letter with a reply address tagged
+	// with the broker (you+<broker-id>@example.com) as its Reply-To and in its
+	// "please reply to" line, so a broker that later spreads the address can
+	// be told apart. Your plain address stays in the letter for lookup.
+	CheckPlusAddress bool `yaml:"check_plus_address,omitempty"`
+}
+
+var plusTagChars = regexp.MustCompile(`[^a-z0-9-]+`)
+
+// CheckReplyTo is the reply address a check to brokerID asks for: email
+// tagged with the broker ID when options.check_plus_address is on, else "".
+func (o Options) CheckReplyTo(email, brokerID string) string {
+	if !o.CheckPlusAddress {
+		return ""
+	}
+	return PlusAddress(email, brokerID)
+}
+
+// PlusAddress tags email's local part with tag (local+tag@domain). An
+// existing tag is replaced. It returns "" for an address it can't tag.
+func PlusAddress(email, tag string) string {
+	local, domain, ok := strings.Cut(strings.TrimSpace(email), "@")
+	tag = strings.Trim(plusTagChars.ReplaceAllString(strings.ToLower(tag), "-"), "-")
+	if !ok || local == "" || domain == "" || tag == "" || strings.ContainsAny(email, " <>\r\n") {
+		return ""
+	}
+	if len(tag) > 40 {
+		tag = tag[:40]
+	}
+	local, _, _ = strings.Cut(local, "+")
+	return local + "+" + tag + "@" + domain
 }
 
 // DefaultLoginIdleMinutes is options.login_idle_minutes when unset.

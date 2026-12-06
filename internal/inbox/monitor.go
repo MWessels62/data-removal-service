@@ -27,6 +27,7 @@ type Monitor struct {
 	config  config.InboxConfig
 	client  *client.Client
 	brokers map[string]broker.Broker // Map of email domain to broker
+	byID    map[string]broker.Broker // by lower-case broker ID, for plus-address tags
 }
 
 // Email represents a parsed email from a broker
@@ -68,9 +69,14 @@ func NewMonitor(cfg config.InboxConfig, brokerList []broker.Broker) *Monitor {
 		}
 	}
 
+	byID := make(map[string]broker.Broker, len(brokerList))
+	for _, b := range brokerList {
+		byID[strings.ToLower(b.ID)] = b
+	}
 	return &Monitor{
 		config:  cfg,
 		brokers: brokerMap,
+		byID:    byID,
 	}
 }
 
@@ -307,6 +313,17 @@ func (m *Monitor) parseMessage(msg *imap.Message, section *imap.BodySectionName)
 		if b, ok := brokerForDomain(m.brokers, email.FromDomain); ok {
 			email.BrokerID = b.ID
 			email.BrokerName = b.Name
+		}
+	}
+	// A reply to a check sent with options.check_plus_address comes to
+	// you+<broker-id>@...: the tag names the broker even when its sender
+	// domain is one we don't know.
+	if email.BrokerID == "" {
+		for _, to := range append(append([]*imap.Address{}, msg.Envelope.To...), msg.Envelope.Cc...) {
+			if b, ok := brokerForPlusTag(m.byID, to.MailboxName); ok {
+				email.BrokerID, email.BrokerName = b.ID, b.Name
+				break
+			}
 		}
 	}
 

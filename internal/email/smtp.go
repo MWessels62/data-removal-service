@@ -28,7 +28,7 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) Result {
 		return Result{Success: false, Error: err}
 	}
 	// Reject headers with CRLF to prevent injection
-	if strings.ContainsAny(msg.Subject, "\r\n") {
+	if strings.ContainsAny(msg.Subject, "\r\n") || strings.ContainsAny(msg.ReplyTo, "\r\n") {
 		return Result{Success: false, Error: fmt.Errorf("subject contains invalid characters")}
 	}
 
@@ -46,6 +46,9 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) Result {
 	fmt.Fprintf(&message, "Message-ID: %s\r\n", messageID)
 	fmt.Fprintf(&message, "From: %s\r\n", msg.From)
 	fmt.Fprintf(&message, "To: %s\r\n", msg.To)
+	if msg.ReplyTo != "" {
+		fmt.Fprintf(&message, "Reply-To: %s\r\n", msg.ReplyTo)
+	}
 	fmt.Fprintf(&message, "Subject: %s\r\n", msg.Subject)
 	message.WriteString("MIME-Version: 1.0\r\n")
 	message.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
