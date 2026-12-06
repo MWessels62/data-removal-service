@@ -57,7 +57,7 @@ func TestLockedServerRedirectsToUnlock(t *testing.T) {
 	}
 	rec = httptest.NewRecorder()
 	s.setupRouter().ServeHTTP(rec, loopbackRequest(http.MethodGet, "/unlock", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Unlock Delistd") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Unlock "+AppName) {
 		t.Errorf("unlock page = %d", rec.Code)
 	}
 }

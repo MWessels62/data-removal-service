@@ -1,13 +1,13 @@
-# Delistd
+# Expunge
 
-[![CI](https://github.com/drumandbytes/delistd/actions/workflows/ci.yml/badge.svg)](https://github.com/drumandbytes/delistd/actions/workflows/ci.yml)
-[![Coverage](https://codecov.io/gh/drumandbytes/delistd/graph/badge.svg)](https://codecov.io/gh/drumandbytes/delistd)
-[![Go Reference](https://pkg.go.dev/badge/github.com/drumandbytes/delistd.svg)](https://pkg.go.dev/github.com/drumandbytes/delistd)
-[![Release](https://img.shields.io/github/v/release/drumandbytes/delistd)](https://github.com/drumandbytes/delistd/releases)
-[![Go Version](https://img.shields.io/github/go-mod/go-version/drumandbytes/delistd)](go.mod)
-[![Docker image](https://img.shields.io/badge/ghcr.io-drumandbytes%2Fdelistd-2496ED?logo=docker&logoColor=white)](https://github.com/drumandbytes/delistd/pkgs/container/delistd)
+> **This is a fork of [Delistd](https://github.com/drumandbytes/delistd)**, maintained by Drumandbytes OÜ and originally written by digisamroc, used under the [MIT licence](LICENSE). It started from Delistd v2.7.6 (see the first commit) and adds, among other things:
+> - a check step that asks a broker whether it holds anything before sending your full details;
+> - encrypted profiles with log in and log out;
+> - complaint packs for the South African Information Regulator.
+>
+> These changes are not part of Delistd, and Delistd's maintainers don't endorse or support this fork. Report problems with it [here](https://github.com/MWessels62/data-removal-service/issues), not upstream. The command is still `delistd`, so the docs below apply as written.
+
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](#contributing)
 
 **Take back your privacy.** Delistd sends data removal requests to 700+ data brokers on your behalf — for free.
 

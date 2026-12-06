@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{{.Title}} - Delistd</title>
+    <title>{{.Title}} - {{appName}}</title>
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     {{if .CSRFToken}}<meta name="csrf-token" content="{{.CSRFToken}}">{{end}}
 
@@ -169,7 +169,7 @@
             <!-- Logo -->
             <a href="/" class="flex items-center gap-2 text-decoration-none">
                 <img src="/static/favicon.svg" alt="" class="brand-mark" width="26" height="26">
-                <span class="font-display text-[17px] font-semibold text-primary">delistd</span>
+                <span class="font-display text-[17px] font-semibold text-primary">{{appName}}</span>
             </a>
 
             <!-- Desktop Navigation -->
@@ -312,7 +312,7 @@
                     <svg class="w-5 h-5 text-accent" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                     </svg>
-                    <span class="text-sm text-muted">Delistd - Open Source Privacy Protection</span>
+                    <span class="text-sm text-muted">{{appName}} &middot; based on <a href="https://github.com/drumandbytes/delistd" class="underline hover:text-primary" target="_blank" rel="noopener">Delistd</a>, MIT licence</span>
                 </div>
                 <div class="flex items-center gap-4 text-sm text-muted">
                     <a href="https://github.com/drumandbytes/delistd" target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 hover:text-primary transition-colors"><svg class="w-4 h-4" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>Original source</a>

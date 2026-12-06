@@ -99,7 +99,7 @@
             </div>
             {{if .Errors.imap_host}}<p class="text-sm text-error">{{.Errors.imap_host}}</p>{{end}}
             {{end}}
-            <p class="text-xs text-muted">Ports 465 (SMTP) and 993 (IMAP) use TLS directly; any other port must support STARTTLS. Delistd never logs in without encryption.</p>
+            <p class="text-xs text-muted">Ports 465 (SMTP) and 993 (IMAP) use TLS directly; any other port must support STARTTLS. {{appName}} never logs in without encryption.</p>
         </div>
     </details>
 </div>

@@ -341,7 +341,7 @@
                     </div>
                     <label class="flex items-start gap-2 text-secondary">
                         <input type="checkbox" name="manual_send" value="1" class="mt-1"{{if .Config.IsManualSend}} checked{{end}}>
-                        <span>I send the emails myself <span class="block text-xs text-muted">Delistd renders each email for you to send from your own mail client and you mark it sent. No email account needed; any saved one is kept.</span></span>
+                        <span>I send the emails myself <span class="block text-xs text-muted">{{appName}} renders each email for you to send from your own mail client and you mark it sent. No email account needed; any saved one is kept.</span></span>
                     </label>
                     <div>
                         <label for="opt-daily" class="text-sm text-muted">Daily send limit</label>

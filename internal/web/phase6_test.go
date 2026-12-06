@@ -123,3 +123,14 @@ func TestBrokerTimeline(t *testing.T) {
 		t.Error("the broker's name in the Pipeline doesn't open its timeline")
 	}
 }
+
+// The web UI carries this fork's name and credits Delistd in the footer.
+func TestBranding(t *testing.T) {
+	s := checkServer(t, smtptest.Start(t), nil)
+	page := checkGET(s, "/pipeline").Body.String()
+	for _, want := range []string{"<title>Pipeline - " + AppName + "</title>", ">" + AppName + "</span>", `based on <a href="https://github.com/drumandbytes/delistd"`, "MIT licence"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("page is missing %q", want)
+		}
+	}
+}
