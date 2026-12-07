@@ -1,6 +1,7 @@
 package web
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -110,10 +111,17 @@ func (s *Server) handleSettingsPassphrase(w http.ResponseWriter, r *http.Request
 	}
 	if cfg.PassphraseProtected {
 		if err := s.verifyPassphrase(r.FormValue("current")); err != nil {
-			fail("The current passphrase is wrong")
+			msg := "The current passphrase is wrong"
+			if stored, lerr := config.Load(s.configPath); lerr == nil {
+				if opened, total := stored.PassphraseOpens(r.FormValue("current")); opened > 0 {
+					msg = fmt.Sprintf("That passphrase opens %d of your %d stored mail passwords; the others were saved under a different passphrase.", opened, total)
+				}
+			}
+			fail(msg)
 			return
 		}
 	}
+	current := r.FormValue("current")
 
 	next := ""
 	if r.FormValue("action") != "clear" {
@@ -131,6 +139,11 @@ func (s *Server) handleSettingsPassphrase(w http.ResponseWriter, r *http.Request
 		return
 	}
 
+	// Decrypt with the passphrase just checked, not the one this process
+	// holds: that one is out of date if the passphrase was changed elsewhere.
+	if cfg.PassphraseProtected {
+		config.SetPassphrase(current)
+	}
 	updated := cfg.Clone()
 	if err := updated.SetPassphraseProtection(next); err != nil {
 		fail("Couldn't change the passphrase: " + err.Error())

@@ -786,6 +786,15 @@ func Save(path string, cfg *Config) error {
 	}
 
 	out := cfg.cloneForSecrets() // cfg may be the live config others read
+	// A new password is encrypted with the passphrase this process holds. If
+	// that no longer opens the others (changed elsewhere since), saving would
+	// leave them under two passphrases, and neither would then open them all.
+	newPlain := false
+	out.eachSecret(func(p *string) { newPlain = newPlain || (*p != "" && !isEncrypted(*p)) })
+	if out.PassphraseProtected && newPlain && !out.HeldPassphraseFits() {
+		SetPassphrase("")
+		return fmt.Errorf("failed to protect passwords: %w", errStalePassphrase)
+	}
 	if err := out.secretFields(func(p *string) error {
 		if out.PassphraseProtected && *p != "" && !isEncrypted(*p) {
 			pass, err := passphrase()

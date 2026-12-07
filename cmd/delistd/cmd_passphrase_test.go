@@ -218,3 +218,36 @@ func TestPassphraseSetWarnsWhenTheOSScheduleIsInstalled(t *testing.T) {
 	}
 	mustContain(t, out, "The OS scheduler is installed and can no longer send", "delistd auto")
 }
+
+// Changing it asks for the current passphrase first, labelled as such, and
+// lets a typo be retried; even with an out-of-date one held in memory.
+func TestPassphraseChangeAsksForTheCurrentOneFirst(t *testing.T) {
+	e := newCLIEnv(t, passphraseTestConfig)
+	scriptedSecrets(t, "long-enough-pass", "long-enough-pass")
+	if _, err := e.run(t, "", "passphrase", "set", "--yes"); err != nil {
+		t.Fatal(err)
+	}
+
+	var labels []string
+	answers := []string{"a typo here", "long-enough-pass", "second-long-pass", "second-long-pass"}
+	old := readSecret
+	t.Cleanup(func() { readSecret = old; config.SetPassphrase("") })
+	readSecret = func(label string) (string, error) {
+		labels = append(labels, label)
+		a := answers[0]
+		answers = answers[1:]
+		return a, nil
+	}
+	config.SetPassphrase("stale-old-pass")
+	out, err := e.run(t, "", "passphrase", "set", "--yes")
+	if err != nil {
+		t.Fatalf("change: %v\n%s", err, out)
+	}
+	if len(labels) != 4 || labels[0] != "Current passphrase: " || labels[1] != "Current passphrase: " || labels[2] != "New passphrase: " {
+		t.Errorf("prompts = %q", labels)
+	}
+	cfg, err := config.Load(e.cfgPath)
+	if err != nil || cfg.CheckPassphrase("second-long-pass") != nil {
+		t.Errorf("the new passphrase doesn't open the passwords: %v", err)
+	}
+}

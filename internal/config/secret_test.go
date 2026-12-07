@@ -442,3 +442,18 @@ func TestCheckPassphraseSkipsValuesThatAreNotProtected(t *testing.T) {
 		t.Error("the protected value must still be checked")
 	}
 }
+
+func TestPassphraseOpensCountsMixedPasswords(t *testing.T) {
+	c := &Config{PassphraseProtected: true}
+	c.Email.SMTP.Password = encryptV2("smtp", "first pass 1")
+	c.Inbox.Password = encryptV2("imap", "second pass 2")
+	if o, n := c.PassphraseOpens("first pass 1"); o != 1 || n != 2 {
+		t.Errorf("first = %d of %d", o, n)
+	}
+	if o, n := c.PassphraseOpens("nope nope 3"); o != 0 || n != 2 {
+		t.Errorf("wrong = %d of %d", o, n)
+	}
+	if c.CheckPassphrase("first pass 1") == nil {
+		t.Error("mixed passwords passed the check")
+	}
+}

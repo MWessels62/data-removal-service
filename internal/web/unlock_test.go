@@ -178,14 +178,15 @@ func TestSettingsPassphraseNeedsConfigAndSurvivesFailures(t *testing.T) {
 		t.Errorf("unwritable config: %s", rec.Body.String())
 	}
 
-	// Changing a passphrase while this process doesn't hold the current one fails cleanly.
+	// This process doesn't hold the passphrase: the current one typed in the
+	// form is enough (it is what decrypts the passwords).
 	locked := protectedServer(t)
 	req := loopbackRequest(http.MethodPost, "/settings/passphrase", strings.NewReader(url.Values{"action": {"clear"}, "current": {"correct horse"}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	w := httptest.NewRecorder()
 	locked.handleSettingsPassphrase(w, req)
-	if !strings.Contains(w.Body.String(), "change the passphrase") {
-		t.Errorf("locked process: code=%d", w.Code)
+	if !strings.Contains(w.Body.String(), "Passphrase removed") {
+		t.Errorf("process without the passphrase: code=%d", w.Code)
 	}
 }
 
@@ -228,5 +229,72 @@ func TestSettingsPassphraseWarnsWhenTheOSScheduleIsInstalled(t *testing.T) {
 	rec := post(t, s, "/settings/passphrase", url.Values{"action": {"set"}, "new": {"long enough 1"}, "confirm": {"long enough 1"}})
 	if !strings.Contains(rec.Body.String(), "OS schedule can no longer send") {
 		t.Errorf("missing the scheduler warning: %.300s", rec.Body.String())
+	}
+}
+
+// Changing the passphrase in Settings works with the right current one even
+// when the passphrase this app holds is out of date (changed with the CLI
+// while serve ran) or missing: it used to fail with "wrong passphrase".
+func TestSettingsPassphraseChangeWithAStaleHeldPassphrase(t *testing.T) {
+	for _, held := range []string{"an old one 0", ""} {
+		s := protectedServer(t)
+		config.SetPassphrase(held)
+		rec := post(t, s, "/settings/passphrase", url.Values{"action": {"set"}, "current": {"correct horse"}, "new": {"brand new 22"}, "confirm": {"brand new 22"}})
+		if held == "" {
+			// Without one the app is locked and asks to be unlocked first.
+			if rec.Code != http.StatusLocked {
+				t.Errorf("held none: %d", rec.Code)
+			}
+			continue
+		}
+		if !strings.Contains(rec.Body.String(), "Passphrase set") {
+			t.Fatalf("held %q: %s", held, rec.Body.String())
+		}
+		stored, err := config.Load(s.configPath)
+		if err != nil || stored.CheckPassphrase("brand new 22") != nil {
+			t.Errorf("the new passphrase doesn't open the stored passwords: %v", err)
+		}
+	}
+}
+
+// A passphrase changed on disk by another process: the running app drops
+// the one it holds (and so asks to be unlocked) instead of saving new
+// passwords under the old one, which left them under two passphrases.
+func TestPassphraseChangedElsewhereLocksTheRunningApp(t *testing.T) {
+	s := protectedServer(t)
+	config.SetPassphrase("correct horse")
+
+	// The CLI, in another process: same file, new passphrase.
+	other, err := config.Load(s.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := other.SetPassphraseProtection("changed in cli 9"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(10 * time.Millisecond) // a distinct file stamp
+	if err := config.Save(s.configPath, other); err != nil {
+		t.Fatal(err)
+	}
+	config.SetPassphrase("correct horse") // this process still holds the old one
+
+	// Saving a new password with the old passphrase is refused.
+	stale, err := config.Load(s.configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale.Inbox.Password = "new-inbox-pw"
+	if err := config.Save(s.configPath+".copy", stale); err == nil {
+		t.Error("saved a password under an out-of-date passphrase")
+	}
+
+	config.SetPassphrase("correct horse")
+	s.refreshConfig()
+	if config.PassphraseUnlocked() || !s.locked() {
+		t.Fatal("the app kept a passphrase that no longer fits")
+	}
+	rec := post(t, s, "/unlock", url.Values{"passphrase": {"changed in cli 9"}})
+	if rec.Code != http.StatusSeeOther || !config.PassphraseUnlocked() {
+		t.Errorf("unlock with the new passphrase = %d", rec.Code)
 	}
 }

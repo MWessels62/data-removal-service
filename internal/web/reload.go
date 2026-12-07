@@ -45,6 +45,11 @@ func (s *Server) refreshConfig() {
 		log.Printf("config reload: %v", err)
 		return
 	}
+	// The passphrase was changed elsewhere (delistd passphrase set): forget
+	// the old one, so the app asks for the new one instead of failing later.
+	if !cfg.HeldPassphraseFits() {
+		config.SetPassphrase("")
+	}
 	s.config.Store(cfg)
 	s.cfgStamp = fileStamp(s.configPath) // Load may have migrated and rewritten the file
 }

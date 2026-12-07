@@ -208,6 +208,8 @@ func encryptV2(plain, pass string) string {
 	return secretPrefixV2 + base64.StdEncoding.EncodeToString(gcm.Seal(out, nonce, []byte(plain), nil))
 }
 
+var errStalePassphrase = errors.New("the passphrase was changed since this app was unlocked; unlock it again with the current one")
+
 var errWrongPassphrase = errors.New("wrong passphrase (or the config was moved to another machine or user)")
 
 func decryptV2(s, pass string) (string, error) {
@@ -282,6 +284,17 @@ func (c *Config) SetPassphraseProtection(pass string) error {
 	return nil
 }
 
+// HeldPassphraseFits reports whether the passphrase this process holds still
+// opens c's stored passwords. It stops fitting when the passphrase is changed
+// by another process (the CLI, while serve runs): the file reloads, the
+// passphrase in memory doesn't. True when no passphrase is set or held.
+func (c *Config) HeldPassphraseFits() bool {
+	unlockMu.Lock()
+	held := unlocked
+	unlockMu.Unlock()
+	return held == "" || c.CheckPassphrase(held) == nil
+}
+
 // PassphraseUnlocked reports whether this process holds the passphrase.
 func PassphraseUnlocked() bool {
 	unlockMu.Lock()
@@ -303,6 +316,22 @@ func (c *Config) CheckPassphrase(pass string) error {
 		_, err := decryptV2(*p, pass)
 		return err
 	})
+}
+
+// PassphraseOpens counts the passphrase-protected passwords pass opens, out
+// of how many there are: telling a mistyped passphrase (none) from passwords
+// left under two different passphrases (some).
+func (c *Config) PassphraseOpens(pass string) (opened, total int) {
+	c.eachSecret(func(p *string) {
+		if !strings.HasPrefix(*p, secretPrefixV2) {
+			return
+		}
+		total++
+		if _, err := decryptV2(*p, pass); err == nil {
+			opened++
+		}
+	})
+	return opened, total
 }
 
 // Clone copies the parts of the config that hold passwords, for callers that

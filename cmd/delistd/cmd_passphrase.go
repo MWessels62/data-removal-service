@@ -81,6 +81,14 @@ func runPassphraseSet(yes bool) error {
 		}
 	}
 
+	// Changing it: the current one first, checked before anything else, and
+	// used to decrypt (not whatever this process might hold).
+	if cfg.PassphraseProtected {
+		if err := askCurrentPassphrase(cfg); err != nil {
+			return err
+		}
+	}
+
 	first, err := readSecret("New passphrase: ")
 	if err != nil {
 		return fmt.Errorf("can't read the passphrase: %w", err)
@@ -109,6 +117,23 @@ func runPassphraseSet(yes bool) error {
 	return nil
 }
 
+// askCurrentPassphrase asks for the passphrase in use (three tries) and,
+// once it opens every stored password, holds it for decrypting them.
+func askCurrentPassphrase(cfg *config.Config) error {
+	for range 3 {
+		current, err := readSecret("Current passphrase: ")
+		if err != nil {
+			return fmt.Errorf("%w (%v)", config.ErrLocked, err)
+		}
+		if err := cfg.CheckPassphrase(current); err == nil {
+			config.SetPassphrase(current)
+			return nil
+		}
+		fmt.Fprintln(os.Stderr, "That isn't the current passphrase.")
+	}
+	return errors.New("the current passphrase wasn't entered; nothing changed")
+}
+
 func runPassphraseClear() error {
 	cfg, err := config.Load(resolveConfigPath())
 	if err != nil {
@@ -118,7 +143,7 @@ func runPassphraseClear() error {
 		fmt.Println("No passphrase is set.")
 		return nil
 	}
-	if err := cfg.Unlock(); err != nil {
+	if err := askCurrentPassphrase(cfg); err != nil {
 		return err
 	}
 	if err := cfg.SetPassphraseProtection(""); err != nil {
