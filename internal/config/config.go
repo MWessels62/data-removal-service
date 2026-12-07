@@ -48,12 +48,29 @@ type Config struct {
 	Inbox               InboxConfig `yaml:"inbox,omitempty"`
 	Pipeline            Pipeline    `yaml:"pipeline,omitempty"`
 	Schedule            Schedule    `yaml:"schedule,omitempty"`
+	Backup              Backup      `yaml:"backup,omitempty"`
 
 	// locked holds encrypted profiles this process hasn't unlocked. They are
 	// kept out of Profiles, so nothing can send for, list or overwrite them,
 	// and Save writes them back unchanged. See sealed.go.
 	locked []NamedProfile
 }
+
+// Backup is where encrypted backups of the config directory go (see
+// internal/backup). Password is the backup password, stored like the mail
+// passwords; the backups themselves are not bound to this machine.
+type Backup struct {
+	Folder   string `yaml:"folder,omitempty"`
+	Password string `yaml:"password,omitempty"`
+	// Weekly: the scheduled run (`delistd auto`) makes one when the newest
+	// in Folder is a week old.
+	Weekly bool `yaml:"weekly,omitempty"`
+	// Keep is how many backups Folder keeps (0 means backup.DefaultKeep).
+	Keep int `yaml:"keep,omitempty"`
+}
+
+// Ready reports whether a backup can be made without asking anything.
+func (b Backup) Ready() bool { return b.Folder != "" && b.Password != "" }
 
 // Schedule is the in-app fallback for automated cycles when the OS scheduler
 // ('delistd schedule install') isn't set up.

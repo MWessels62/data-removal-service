@@ -200,6 +200,9 @@ func autoCycle(cfgPath string, start time.Time) error {
 	if cfg.Options.WeeklySummary {
 		errs = append(errs, sendWeeklySummaries(cfgPath, start)...)
 	}
+	if err := weeklyBackup(cfg, cfgPath, start); err != nil {
+		errs = append(errs, err)
+	}
 	return errors.Join(errs...)
 }
 

@@ -419,6 +419,58 @@
             {{end}}
         </div>
 
+        <!-- Backups: internal/backup, `delistd backup` -->
+        {{with .Backup}}
+        <div class="card p-6" id="backup" data-tab="data">
+            <div class="flex items-center gap-3 mb-6">
+                <svg class="w-5 h-5 text-muted flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2 3.6 4 8 4s8-2 8-4V7M4 7c0 2 3.6 4 8 4s8-2 8-4M4 7c0-2 3.6-4 8-4s8 2 8 4m0 5c0 2-3.6 4-8 4s-8-2-8-4"/>
+                </svg>
+                <div>
+                    <h2 class="font-display text-lg font-semibold text-primary">Backups</h2>
+                    <p class="text-sm text-muted">{{if and .Folder .HasPassword}}{{with .Recent}}Last backup {{when (index . 0).ModTime}}{{else}}No backup made yet{{end}}{{else}}Not set up yet{{end}}</p>
+                </div>
+            </div>
+            <p class="text-sm text-secondary mb-4">An encrypted copy of your history, settings, your own brokers and task screenshots. Your history is the evidence for a complaint to the Information Regulator, so keep a copy off this computer, for example on an external drive. The backup password opens backups on any computer; your mail passwords inside stay locked to this one, so after restoring elsewhere you enter them again.</p>
+            <form method="POST" action="/settings/backup#backup" class="space-y-4">
+                {{$.CSRFField}}
+                <div>
+                    <label for="backup-folder" class="label">Backup folder</label>
+                    <input type="text" name="folder" id="backup-folder" class="input" value="{{.Folder}}" placeholder="/media/you/Drive/Expunge backups" autocomplete="off" spellcheck="false">
+                    {{if and .Folder (not .FolderOK)}}<p class="text-sm text-warning mt-1">This folder's drive isn't connected right now.</p>{{end}}
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div>
+                        <label for="backup-password" class="label">{{if .HasPassword}}New backup password{{else}}Backup password{{end}}</label>
+                        <input type="password" name="password" id="backup-password" class="input" autocomplete="new-password" minlength="{{.MinLen}}"{{if .HasPassword}} placeholder="Leave blank to keep current"{{end}}>
+                    </div>
+                    <div>
+                        <label for="backup-password-confirm" class="label">Repeat</label>
+                        <input type="password" name="password_confirm" id="backup-password-confirm" class="input" autocomplete="new-password" minlength="{{.MinLen}}">
+                    </div>
+                </div>
+                <p class="text-xs text-muted">At least {{.MinLen}} characters. Keep it in your password manager: there is no way to open a backup without it.</p>
+                <label class="flex items-start gap-2 text-secondary">
+                    <input type="checkbox" name="weekly" value="on" class="mt-1"{{if .Weekly}} checked{{end}}>
+                    <span>Back up every week <span class="block text-xs text-muted">The scheduled run makes one when the newest is a week old, and keeps the last 12.</span></span>
+                </label>
+                <div class="flex flex-wrap gap-3">
+                    <button type="submit" name="action" value="save" class="btn btn-secondary">Save</button>
+                    {{if and .Folder .HasPassword}}<button type="submit" name="action" value="now" class="btn btn-primary" formnovalidate>Back up now</button>{{end}}
+                </div>
+            </form>
+            {{with .Recent}}
+            <ul class="mt-5 divide-y divide-[var(--border-subtle)] text-sm" aria-label="Recent backups">
+                {{range .}}<li class="py-2 flex justify-between gap-3"><span class="text-secondary" style="overflow-wrap:anywhere">{{.Name}}</span><span class="text-muted flex-shrink-0">{{when .ModTime}}</span></li>{{end}}
+            </ul>
+            {{end}}
+            <p class="text-xs text-muted mt-4">To restore, stop {{appName}} and run <code>delistd backup restore &lt;file&gt;</code> in a terminal. The files it replaces are moved aside, not deleted.</p>
+            {{if .Message}}
+            <div class="mt-4 alert {{if .Success}}alert-success{{else}}alert-error{{end}}" role="status" style="overflow-wrap:anywhere">{{.Message}}</div>
+            {{end}}
+        </div>
+        {{end}}
+
         <!-- Broker List Section: same as `delistd update-brokers` -->
         <div class="card p-6" id="broker-list" data-tab="data">
             <div class="flex items-center gap-3 mb-6">

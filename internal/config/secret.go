@@ -107,10 +107,11 @@ func decryptSecret(s string) (string, error) {
 }
 
 // eachSecret calls fn on every stored password: the shared SMTP and inbox ones
-// and each profile's mail override.
+// each profile's mail override, and the backup password.
 func (c *Config) eachSecret(fn func(*string)) {
 	fn(&c.Email.SMTP.Password)
 	fn(&c.Inbox.Password)
+	fn(&c.Backup.Password)
 	for i := range c.Profiles {
 		if m := c.Profiles[i].Mail; m != nil {
 			if m.Email != nil {

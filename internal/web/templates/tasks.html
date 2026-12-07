@@ -342,6 +342,39 @@
         </div>
     </div>
 
+    {{with .Reminders}}
+    <!-- Yearly reminders: reminders.go -->
+    <div class="card p-6" id="yearly">
+        <h2 class="font-display text-lg font-semibold text-primary mb-4">Yearly reminders</h2>
+        <div class="space-y-5">
+            {{range .}}
+            <div>
+                <div class="flex flex-wrap items-center gap-2">
+                    <h3 class="font-medium text-primary">{{.Title}}</h3>
+                    {{if .Due}}<span class="rounded-full chip chip-warning">Due</span>
+                    {{else if .Upcoming}}<span class="rounded-full chip chip-neutral">Opens {{.Opens.Format "January 2006"}}</span>
+                    {{else}}<span class="rounded-full chip chip-success">Done</span>{{end}}
+                </div>
+                <p class="text-sm text-secondary mt-1">{{.Body}}</p>
+                <p class="text-sm text-muted mt-2">
+                    {{if .Upcoming}}Consumers can sign up from {{.Opens.Format "2 January 2006"}}. It will show here as due then.
+                    {{else if .LastDone.IsZero}}Not done yet.
+                    {{else}}Last done {{when .LastDone}}. {{if not .Due}}Next due {{.NextDue.Format "2 January 2006"}}.{{end}}{{end}}
+                    The {{.LinkText}} publishes how to sign up: <a href="{{.LinkURL}}" target="_blank" rel="noopener noreferrer" class="text-accent hover:underline">{{.LinkURL}}</a>
+                </p>
+                {{if not .Upcoming}}
+                <form method="POST" action="/reminders/{{.ID}}/done" class="mt-3">
+                    {{$.CSRFField}}
+                    <button type="submit" class="btn {{if .Due}}btn-primary{{else}}btn-secondary{{end}}">{{if .Due}}I've done it{{else}}Done again today{{end}}</button>
+                    <span class="text-xs text-muted ml-2">It comes back 12 months after the day you mark it.</span>
+                </form>
+                {{end}}
+            </div>
+            {{end}}
+        </div>
+    </div>
+    {{end}}
+
     <!-- Instructions Card -->
     <div class="card p-6">
         <h2 class="font-display text-lg font-semibold text-primary mb-4">How to Complete Tasks</h2>

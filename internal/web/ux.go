@@ -206,6 +206,13 @@ func (s *Server) nextSteps(cfg *config.Config, p config.NamedProfile) []nextStep
 			add(len(c), plural(len(c), "1 broker is past its reply deadline", "%d brokers are past their reply deadline"), link, "Prepare complaint", "error")
 		}
 	}
+	now := time.Now()
+	for _, y := range s.dueReminders(p, now) {
+		add(1, "Yearly: "+lowerFirst(y.Title), "/tasks#yearly", "Open", "neutral")
+	}
+	if text, action := backupNudge(cfg, now); text != "" {
+		add(1, text, "/settings#backup", action, "neutral")
+	}
 	return out
 }
 

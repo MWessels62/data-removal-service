@@ -18,6 +18,8 @@ go test ./...
 ./delistd draft [<broker-id>...] [--region eu] [--category people-search] [-o ./out]  # render emails to send by hand
 ./delistd mark-sent <broker-id>... [--region eu] [--category ...] [--dry-run]         # record a hand-sent request
 ./delistd passphrase set|clear       # optional extra gate on the stored mail passwords (see README, Security Notes)
+./delistd backup now|list            # encrypted backup of history, config and screenshots to the backup folder
+./delistd backup check|restore <file>  # open a backup with its password; restore moves the current files aside first
 ./delistd send --manual                 # walk the list, mark each one as you send it yourself
 ./delistd send --stage check            # Step 1: ask the brokers scoped to your country whether they hold anything (name and email only)
 ./delistd mark-checked [<id> --found <link> | --not-found | --blocked]  # Step 1 for people-search sites: record your own search of the site
@@ -81,6 +83,7 @@ User config is stored at `~/.eraser/config.yaml` (see `config.example.yaml` for 
 - `inbox` - IMAP settings (`provider` = a preset id that fills `server`/`port`, or set them directly; 993 = TLS, other ports = STARTTLS), for `monitor`/`pipeline`/the web UI's inbox scan. Shared by default across every profile that doesn't set its own `mail.inbox` override (see [multi-profile.md](multi-profile.md#shared-inbox)); `monitor` scans every distinct inbox in one run, the web UI's scan/rescan only the active profile's own
 - `pipeline` - browser automation settings for `fill`
 - `schedule` - `enabled: true` makes a running `delistd serve` run an automated cycle every 6 hours (the in-app fallback when the OS job from `schedule install` isn't set up; ignored while it is). Set from the web UI's Settings → Automation card too
+- `backup` - `folder` (full path; created if the folder it sits in exists, so an unplugged drive fails instead of filling the internal disk), `password` (the backup password, at least 10 characters, stored encrypted like the mail passwords), `weekly` (the scheduled run makes a backup when the newest in `folder` is a week old), `keep` (backups kept, default 12). Set in Settings > Data > Backups. See [Backups](#backups)
 
 ## Pipeline steps
 
@@ -162,6 +165,20 @@ With `flow: check_first`, `delistd auto` (and so the OS schedule and the web UI'
 3. Only with `auto_advance: true`: removal requests (the full letter) to the brokers that are Ready for removal, as `advance --yes` would. Without it they wait for you.
 
 The daily send limit covers all three. With `flow: remove_all` a cycle is exactly as before.
+
+### Backups
+
+A backup is one file, `expunge-backup-<date>-<time>.expunge-backup`, holding a snapshot of `history.db`, `config.yaml`, `brokers.local.yaml`, a downloaded `brokers.yaml`, `summary-state.json` and `screenshots/`. Logs and older `.bak` files are left out. It is AES-256-GCM under a key from the backup password (PBKDF2-SHA256, 600,000 rounds). The key is not tied to this computer, so a backup opens on a new one. The mail passwords inside `config.yaml` stay encrypted to the computer they came from, so after restoring elsewhere they are entered again.
+
+- **Making them:** **Back up now** in Settings > Data > Backups, `delistd backup now`, or `backup.weekly` with the scheduled run. The newest `keep` stay and older ones are deleted; nothing else in the folder is touched. Once backups are set up, the dashboard says when the newest is more than two weeks old or the drive isn't connected.
+- **Checking one:** `delistd backup check <file>` asks for the password and lists what it holds, changing nothing.
+- **Restoring:** stop `delistd serve` and any scheduled run, then `delistd backup restore <file>`. The current files go into `before-restore-<time>/` beside them, not deleted. There is no restore in the web app, since it has the history open.
+
+### Yearly reminders
+
+Some things come round on a calendar rather than from a broker. They are listed under **Yearly reminders** on the Tasks page, and the dashboard and weekly summary mention one when it is due. **I've done it** records the date, and it comes back 12 months later.
+
+- **National Opt-Out Registry** (profiles with `country: ZA`): the National Consumer Commission's free register under the Consumer Protection Act, for blocking direct-marketing calls, SMSes and other electronic messages. It opened to direct marketers in October 2026, and consumers can sign up from May 2027, so it is first due on 1 May 2027. It is separate from POPIA removal requests, which make brokers delete data.
 
 ### Complaints about brokers that don't answer
 

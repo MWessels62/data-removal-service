@@ -423,7 +423,10 @@ func (s *Store) migrate() error {
 	if err := s.migrateApprovals(); err != nil {
 		return err
 	}
-	return s.migrateAutomation()
+	if err := s.migrateAutomation(); err != nil {
+		return err
+	}
+	return s.migrateReminders()
 }
 
 // normalizeProfileID maps "" to DefaultProfileID so rows stay queryable.

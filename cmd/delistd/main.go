@@ -130,6 +130,7 @@ send through any SMTP provider (Gmail, Proton Mail Bridge, Fastmail, ...).`,
 	rootCmd.AddCommand(scheduleCmd())
 	rootCmd.AddCommand(passphraseCmd())
 	rootCmd.AddCommand(oauthCmd())
+	rootCmd.AddCommand(backupCmd())
 
 	return rootCmd
 }

@@ -295,6 +295,7 @@ func (s *Server) handleTasks(w http.ResponseWriter, r *http.Request) {
 		"NeedsReview":        actions.NeedsReview(),
 		"FormsNeedingAction": actions.FormsToFill(),
 		"TotalActionItems":   actions.Total(),
+		"Reminders":          s.remindersFor(active, time.Now()),
 	}
 
 	s.renderWithCSRF(w, r, "tasks.html", data)

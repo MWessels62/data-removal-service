@@ -338,6 +338,7 @@ func (s *Server) renderSettings(w http.ResponseWriter, r *http.Request, extra ma
 		"Templates":   requestTemplates,
 		"Regions":     regionChoices(cfg),
 		"Passphrase":  s.passphraseView(cfg),
+		"Backup":      s.backupView(),
 	}
 	for k, v := range extra {
 		data[k] = v
