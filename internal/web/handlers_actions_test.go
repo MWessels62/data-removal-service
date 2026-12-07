@@ -205,7 +205,7 @@ func TestResponseReviewNotFound(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := do(t, s, http.MethodPost, fmt.Sprintf("/api/pipeline/responses/%d/reviewed", resp.ID), false)
-	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/tasks" {
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/pipeline?view=actions" {
 		t.Errorf("non-htmx reviewed: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 }

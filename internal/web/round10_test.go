@@ -85,6 +85,16 @@ func TestWeeklySummary(t *testing.T) {
 	if strings.Contains(sum.Body, "ZA One") || strings.Contains(sum.Body, "za-one") || strings.Contains(sum.Body, p.FirstName) {
 		t.Error("the summary names a broker or the person")
 	}
+	// The HTML version: the app's look, the same list, links into the app,
+	// and still no names.
+	for _, want := range []string{"1 thing needs you", "1 reply needs your review", `href="http://localhost:8080/pipeline?view=actions&amp;needs_review=true"`, "#5443db", "Settings &gt; Sending &gt; Automation"} {
+		if !strings.Contains(sum.HTML, want) {
+			t.Errorf("HTML summary is missing %q", want)
+		}
+	}
+	if strings.Contains(sum.HTML, "ZA One") || strings.Contains(sum.HTML, "za-one") || strings.Contains(sum.HTML, p.FirstName) {
+		t.Error("the HTML summary names a broker or the person")
+	}
 
 	// Turn it on, send one now: it goes to the account's own address.
 	if rec := do(t, s, http.MethodPost, "/settings/automation?action=summary-on", false); !s.getConfig().Options.WeeklySummary {
@@ -95,6 +105,10 @@ func TestWeeklySummary(t *testing.T) {
 		t.Fatalf("send now: %s", rec.Body.String())
 	}
 	from := s.getConfig().EmailForProfile(p).From
+	if msgs := relay.Messages(); len(msgs) != 1 || !strings.Contains(msgs[0], "multipart/alternative") ||
+		!strings.Contains(msgs[0], "Content-Type: text/plain") || !strings.Contains(msgs[0], "Content-Type: text/html") {
+		t.Errorf("summary should go as text and HTML:\n%v", msgs)
+	}
 	if rc := relay.Recipients(); len(rc) != 1 || rc[0] != from {
 		t.Errorf("sent to %v, want only %s", rc, from)
 	}

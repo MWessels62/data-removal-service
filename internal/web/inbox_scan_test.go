@@ -40,6 +40,13 @@ func TestInboxScanFindsReplies(t *testing.T) {
 	if !strings.Contains(body, "Scan complete!") || !strings.Contains(body, "Found 2 broker emails") {
 		t.Fatalf("scan: %s", body)
 	}
+	// An open Pipeline page reloads its counts and list.
+	if !strings.Contains(rec.Header().Get("HX-Trigger"), "pipeline-changed") {
+		t.Errorf("scan should refresh the pipeline: HX-Trigger=%q", rec.Header().Get("HX-Trigger"))
+	}
+	if page := pipelineGET(s, "/pipeline", false).Body.String(); !strings.Contains(page, `hx-trigger="pipeline-changed from:body"`) {
+		t.Error("the pipeline list doesn't listen for pipeline-changed")
+	}
 	if !strings.Contains(body, `New: <span class="font-semibold">2</span>`) {
 		t.Errorf("new count missing: %s", body)
 	}

@@ -449,6 +449,12 @@
                 }, 3500);
             }
             window.expungeToast = show;
+            // A confirmation carried across a redirect (setFlash in ux.go).
+            var flash = document.cookie.match(/(?:^|; )expunge-flash=([^;]*)/);
+            if (flash) {
+                document.cookie = 'expunge-flash=; Max-Age=0; Path=/; SameSite=Strict';
+                try { show(decodeURIComponent(flash[1])); } catch (err) {}
+            }
             document.body.addEventListener('toast', function(e) {
                 var d = e.detail || {};
                 show(typeof d === 'string' ? d : (d.value || 'Saved'));

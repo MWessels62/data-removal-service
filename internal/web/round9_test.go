@@ -82,26 +82,33 @@ func TestReviewDecisionInPlace(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := addReply(t, s, "success", "Opt-out completed", "We have removed your data.", true)
+	// From the reply's own page: back to the full Action Required list,
+	// with the confirmation carried over as a flash.
 	rec := hxRequest(t, s, http.MethodPost, fmt.Sprintf("/api/pipeline/responses/%d/accept", r.ID), "review-decision", nil)
-	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.Contains(body, `id="review-decision"`) || !strings.Contains(body, "Accepted.") ||
-		!strings.Contains(body, `id="review-buttons" hx-swap-oob="true"`) {
-		t.Fatalf("accept in place: %d %s", rec.Code, body)
+	if rec.Code != http.StatusOK || rec.Header().Get("HX-Redirect") != "/pipeline?view=actions" {
+		t.Fatalf("accept from reply page: %d redirect=%q", rec.Code, rec.Header().Get("HX-Redirect"))
 	}
-	if !strings.Contains(rec.Header().Get("HX-Trigger"), "Accepted: Spokeo") {
-		t.Errorf("accept toast = %q", rec.Header().Get("HX-Trigger"))
+	if c := rec.Result().Cookies(); len(c) != 1 || c[0].Name != flashCookie || !strings.Contains(c[0].Value, "Accepted:%20Spokeo") {
+		t.Errorf("accept flash = %+v", c)
 	}
 
 	r2 := addReply(t, s, "unknown", "Hi", "Hello", true)
 	rec = hxRequest(t, s, http.MethodPost, fmt.Sprintf("/api/pipeline/responses/%d/reviewed", r2.ID), "review-decision", nil)
-	if !strings.Contains(rec.Body.String(), "Marked as reviewed.") {
-		t.Errorf("reviewed in place: %s", rec.Body.String())
+	if rec.Header().Get("HX-Redirect") != "/pipeline?view=actions" {
+		t.Errorf("reviewed from reply page: redirect=%q", rec.Header().Get("HX-Redirect"))
+	}
+	// Without JavaScript, a plain redirect.
+	r4 := addReply(t, s, "unknown", "Hi there", "Hello", true)
+	rec = httptest.NewRecorder()
+	s.setupRouter().ServeHTTP(rec, loopbackRequest(http.MethodPost, fmt.Sprintf("/api/pipeline/responses/%d/reviewed", r4.ID), strings.NewReader("")))
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/pipeline?view=actions" {
+		t.Errorf("reviewed without htmx: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	// From the task list (no target) the row just goes.
 	r3 := addReply(t, s, "unknown", "Hi again", "Hello", true)
 	rec = hxRequest(t, s, http.MethodPost, fmt.Sprintf("/api/pipeline/responses/%d/reviewed", r3.ID), "", nil)
-	if rec.Body.Len() != 0 || !strings.Contains(rec.Header().Get("HX-Trigger"), "toast") {
-		t.Errorf("reviewed from list: %q %q", rec.Body.String(), rec.Header().Get("HX-Trigger"))
+	if tr := rec.Header().Get("HX-Trigger"); rec.Body.Len() != 0 || !strings.Contains(tr, "toast") || !strings.Contains(tr, "pipeline-changed") {
+		t.Errorf("reviewed from list: %q %q", rec.Body.String(), tr)
 	}
 }
 

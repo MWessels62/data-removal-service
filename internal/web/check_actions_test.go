@@ -1,6 +1,7 @@
 package web
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -35,5 +36,33 @@ func TestActionRequiredListsChecksThatNeedADecision(t *testing.T) {
 	body = pipelineGET(s, "/pipeline", true).Body.String()
 	if strings.Contains(body, "ready broker") {
 		t.Error("an approved broker should leave Action Required")
+	}
+}
+
+// A broker that wants something before it answers links straight to its
+// reply, which says what; with no reply stored, to the broker.
+func TestNeedsYouLinksToTheReply(t *testing.T) {
+	s := checkStepServer(t, func(c *config.Config) { c.Options.Flow = config.FlowCheckFirst })
+	addCheck(t, s, "wantsid", time.Hour, history.PipelineCheckNeedsYou)
+	body := pipelineGET(s, "/pipeline", true).Body.String()
+	if !strings.Contains(body, ">View broker</a>") {
+		t.Fatalf("no reply stored: want the broker link\n%s", body)
+	}
+	for i, subject := range []string{"Older", "Please send ID"} {
+		r := &history.BrokerResponse{ProfileID: "default", BrokerID: "wantsid", BrokerName: "wantsid broker", ResponseType: "identity_required",
+			EmailSubject: subject, ReceivedAt: time.Now().Add(time.Duration(i-2) * time.Minute)}
+		if err := s.historyStore.AddBrokerResponse(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	latest, err := s.historyStore.LatestBrokerResponse("default", "wantsid")
+	if err != nil || latest == nil || latest.EmailSubject != "Please send ID" {
+		t.Fatalf("latest reply = %+v, %v", latest, err)
+	}
+	for _, page := range []string{"/pipeline", "/pipeline?view=requests&status=check_needs_you"} {
+		body = pipelineGET(s, page, true).Body.String()
+		if want := `href="/pipeline/responses/` + strconv.FormatInt(latest.ID, 10) + `" class="btn btn-secondary">Read response</a>`; !strings.Contains(body, want) {
+			t.Errorf("%s: want %s\n%s", page, want, body)
+		}
 	}
 }

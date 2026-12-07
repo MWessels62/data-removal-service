@@ -5,9 +5,12 @@ import (
 	"crypto/rand"
 	"crypto/tls"
 	"fmt"
+	"mime/multipart"
+	"mime/quotedprintable"
 	"net"
 	"net/mail"
 	"net/smtp"
+	"net/textproto"
 	"strings"
 
 	"github.com/drumandbytes/delistd/internal/config"
@@ -51,9 +54,13 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) Result {
 	}
 	fmt.Fprintf(&message, "Subject: %s\r\n", msg.Subject)
 	message.WriteString("MIME-Version: 1.0\r\n")
-	message.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
-	message.WriteString("\r\n")
-	message.WriteString(msg.Body)
+	if msg.HTML == "" {
+		message.WriteString("Content-Type: text/plain; charset=utf-8\r\n")
+		message.WriteString("\r\n")
+		message.WriteString(msg.Body)
+	} else if err := writeAlternative(&message, msg.Body, msg.HTML); err != nil {
+		return Result{Success: false, Error: err}
+	}
 
 	var auth smtp.Auth
 	if s.config.TLS() {
@@ -88,6 +95,31 @@ func (s *SMTPSender) Send(ctx context.Context, msg Message) Result {
 		Success:   true,
 		MessageID: messageID,
 	}
+}
+
+// writeAlternative writes a multipart/alternative body: the plain text
+// first, then the HTML that mail apps prefer when they can show it. Both are
+// quoted-printable, which keeps long HTML lines inside SMTP's line limit.
+func writeAlternative(w *strings.Builder, text, html string) error {
+	mw := multipart.NewWriter(w)
+	fmt.Fprintf(w, "Content-Type: multipart/alternative; boundary=%q\r\n\r\n", mw.Boundary())
+	for _, part := range []struct{ kind, body string }{{"text/plain", text}, {"text/html", html}} {
+		pw, err := mw.CreatePart(textproto.MIMEHeader{
+			"Content-Type":              {part.kind + "; charset=utf-8"},
+			"Content-Transfer-Encoding": {"quoted-printable"},
+		})
+		if err != nil {
+			return err
+		}
+		qp := quotedprintable.NewWriter(pw)
+		if _, err := qp.Write([]byte(part.body)); err != nil {
+			return err
+		}
+		if err := qp.Close(); err != nil {
+			return err
+		}
+	}
+	return mw.Close()
 }
 
 func sanitizeSMTPError(err error) error {

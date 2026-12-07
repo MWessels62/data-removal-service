@@ -45,7 +45,8 @@ func TestReviewPageAcceptMovesTheBroker(t *testing.T) {
 	}
 
 	rec := post(t, s, "/api/pipeline/responses/"+itoa(reply.ID)+"/accept", url.Values{})
-	if rec.Code != http.StatusSeeOther || !strings.Contains(rec.Header().Get("Location"), "view=requests") {
+	// Back to Action Required for the next one.
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/pipeline?view=actions" {
 		t.Fatalf("accept: %d %s", rec.Code, rec.Header().Get("Location"))
 	}
 	latest, _ := s.historyStore.LatestRequests("default")

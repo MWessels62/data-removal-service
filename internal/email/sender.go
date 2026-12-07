@@ -12,6 +12,10 @@ type Message struct {
 	Subject string
 	Body    string
 	ReplyTo string // optional Reply-To header
+	// HTML is an optional HTML version of Body. When set, the message is
+	// multipart/alternative and Body stays as the plain-text part, for
+	// mail apps that don't show HTML.
+	HTML string
 }
 
 type Result struct {

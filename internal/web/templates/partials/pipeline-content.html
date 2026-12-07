@@ -1,4 +1,5 @@
-<div id="pipeline-content" aria-live="polite">
+<div id="pipeline-content" aria-live="polite"
+     hx-get="{{.Filter.URL}}" hx-trigger="pipeline-changed from:body" hx-target="this" hx-swap="outerHTML">
     {{if .LoadError}}
     <div class="alert alert-error" role="alert">{{.LoadError}} <a href="{{.Filter.URL}}" class="underline">Try again</a></div>
     {{else if .Groups}}

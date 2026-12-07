@@ -1,9 +1,0 @@
-<div id="review-decision" class="alert alert-success" role="status">
-    {{if .Accepted}}
-    <strong>Accepted.</strong> {{.BrokerName}} is now <span class="chip chip-{{tone .Kind}}">{{.Label}}</span>, recorded as your decision.
-    <a href="/brokers/{{.BrokerID}}/timeline" class="underline">See its timeline</a> &middot; <a href="/pipeline?view=actions&amp;needs_review=true" class="underline">Next reply to review</a>
-    {{else}}
-    <strong>Marked as reviewed.</strong> The broker's status stays as it was. <a href="/pipeline?view=actions&amp;needs_review=true" class="underline">Next reply to review</a>
-    {{end}}
-</div>
-<div id="review-buttons" hx-swap-oob="true" hidden></div>

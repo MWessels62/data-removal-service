@@ -219,9 +219,21 @@ func (s *Server) nextSteps(cfg *config.Config, p config.NamedProfile) []nextStep
 // toast asks the page for a short confirmation ("Saved") instead of a reload:
 // htmx raises a "toast" event from the HX-Trigger header, and layout.html
 // shows it in the live region. Only htmx requests read the header.
-func toast(w http.ResponseWriter, msg string) {
-	b, err := json.Marshal(map[string]string{"toast": msg})
-	if err == nil {
+func toast(w http.ResponseWriter, msg string) { addTrigger(w, "toast", msg) }
+
+// pipelineChanged tells an open Pipeline page to reload its counts and list
+// (partials/pipeline-content.html listens for it), e.g. after an inbox scan.
+func pipelineChanged(w http.ResponseWriter) { addTrigger(w, "pipeline-changed", true) }
+
+// addTrigger adds an event to the response's HX-Trigger header, keeping any
+// already there, so a toast and a refresh can go together.
+func addTrigger(w http.ResponseWriter, name string, value any) {
+	events := map[string]any{}
+	if cur := w.Header().Get("HX-Trigger"); cur != "" {
+		_ = json.Unmarshal([]byte(cur), &events)
+	}
+	events[name] = value
+	if b, err := json.Marshal(events); err == nil {
 		w.Header().Set("HX-Trigger", string(b))
 	}
 }
@@ -251,4 +263,12 @@ func letterLabel(name string) string {
 		return "Letter"
 	}
 	return name + " letter"
+}
+
+// flashCookie carries one confirmation across a redirect; the layout shows it
+// as a toast on the next page and clears it.
+const flashCookie = "expunge-flash"
+
+func setFlash(w http.ResponseWriter, msg string) {
+	http.SetCookie(w, &http.Cookie{Name: flashCookie, Value: url.PathEscape(msg), Path: "/", MaxAge: 60, SameSite: http.SameSiteStrictMode})
 }

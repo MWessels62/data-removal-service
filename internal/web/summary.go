@@ -21,10 +21,19 @@ const SummaryEvery = 7 * 24 * time.Hour
 // last went out.
 const summaryStateFile = "summary-state.json"
 
-// Summary is the weekly email to yourself.
+// Summary is the weekly email to yourself: Body is the plain text, HTML the
+// same in the app's own look.
 type Summary struct {
-	Subject, Body string
-	Waiting       int // things that need you
+	Subject, Body, HTML string
+	Waiting             int // things that need you
+}
+
+// summaryData is what both versions of the summary show.
+type summaryData struct {
+	AppName, AppURL, Date  string
+	Steps                  []nextStep
+	Waiting, Replies, Sent int
+	RepliesText, SentText  string
 }
 
 // BuildSummary writes the weekly summary for a profile: the Dashboard's
@@ -32,47 +41,71 @@ type Summary struct {
 // person, since it can sit in an inbox or show on a locked phone.
 func (s *Server) BuildSummary(p config.NamedProfile, now time.Time) Summary {
 	cfg := s.getConfig()
-	steps := s.nextSteps(cfg, p)
-	waiting := 0
-	var b strings.Builder
-	b.WriteString("Hi,\n\nHere is your " + AppName + " week, up to " + now.Format("Monday 2 January 2006") + ".\n\n")
-	if len(steps) == 0 {
-		b.WriteString("Nothing needs you right now. Brokers usually reply within 1 to 30 days; anything that comes in will be listed here next week.\n")
-	} else {
-		b.WriteString("Waiting on you:\n")
-		for _, st := range steps {
-			waiting += st.Count
-			b.WriteString("  - " + st.Text + "\n")
+	d := summaryData{AppName: AppName, AppURL: s.appURL(), Date: now.Format("Monday 2 January 2006")}
+	for _, st := range s.nextSteps(cfg, p) {
+		// A single overdue broker links to its own complaint page; the
+		// email names no broker, so it links to the list instead.
+		if strings.HasPrefix(st.URL, "/complaints/") {
+			st.URL = "/pipeline?view=actions"
 		}
+		d.Steps = append(d.Steps, st)
+		d.Waiting += st.Count
 	}
 
 	weekAgo := now.Add(-SummaryEvery)
-	replies, sent := 0, 0
 	if s.historyStore != nil {
 		if rs, err := s.historyStore.GetBrokerResponses(p.ID, "", false, 1000); err == nil {
 			for _, r := range rs {
 				if r.ReceivedAt.After(weekAgo) {
-					replies++
+					d.Replies++
 				}
 			}
 		}
 		if reqs, err := s.historyStore.GetAllRequests(p.ID); err == nil {
 			for _, r := range reqs {
 				if r.Status == history.StatusSent && r.SentAt.After(weekAgo) {
-					sent++
+					d.Sent++
 				}
 			}
 		}
 	}
-	fmt.Fprintf(&b, "\nThis week: %s and %s.\n", plural(replies, "1 reply arrived", "%d replies arrived"), plural(sent, "1 request was sent", "%d requests were sent"))
-	b.WriteString("\nOpen " + AppName + " (delistd serve) to act on these.\n\n" +
+	d.RepliesText = plural(d.Replies, "1 reply arrived", "%d replies arrived")
+	d.SentText = plural(d.Sent, "1 request was sent", "%d requests were sent")
+
+	var b strings.Builder
+	b.WriteString("Hi,\n\nHere is your " + AppName + " week, up to " + d.Date + ".\n\n")
+	if len(d.Steps) == 0 {
+		b.WriteString("Nothing needs you right now. Brokers usually reply within 1 to 30 days; anything that comes in will be listed here next week.\n")
+	} else {
+		b.WriteString("Waiting on you:\n")
+		for _, st := range d.Steps {
+			b.WriteString("  - " + st.Text + "\n")
+		}
+	}
+	fmt.Fprintf(&b, "\nThis week: %s and %s.\n", d.RepliesText, d.SentText)
+	b.WriteString("\nOpen " + AppName + " (" + d.AppURL + ", while delistd serve is running) to act on these.\n\n" +
 		"You get this because the weekly summary is on: Settings > Sending > Automation. Turn it off there.\n")
 
-	subject := AppName + " weekly summary: nothing needs you"
-	if waiting > 0 {
-		subject = AppName + " weekly summary: " + plural(waiting, "1 thing needs you", "%d things need you")
+	var h strings.Builder
+	if err := summaryHTML.Execute(&h, d); err != nil {
+		h.Reset() // the plain text still goes
 	}
-	return Summary{Subject: subject, Body: b.String(), Waiting: waiting}
+
+	subject := AppName + " weekly summary: nothing needs you"
+	if d.Waiting > 0 {
+		subject = AppName + " weekly summary: " + plural(d.Waiting, "1 thing needs you", "%d things need you")
+	}
+	return Summary{Subject: subject, Body: b.String(), HTML: h.String(), Waiting: d.Waiting}
+}
+
+// appURL is where the summary's links point: this computer's web app. The
+// scheduled run has no server of its own, so it assumes serve's default port.
+func (s *Server) appURL() string {
+	port := s.port
+	if port <= 0 {
+		port = 8080
+	}
+	return fmt.Sprintf("http://localhost:%d", port)
 }
 
 // SendSummary emails a profile's summary from its mail account to that
@@ -90,7 +123,7 @@ func (s *Server) SendSummary(ctx context.Context, p config.NamedProfile, now tim
 		return fmt.Errorf("no sending address is set up")
 	}
 	sum := s.BuildSummary(p, now)
-	res := email.NewSMTPSender(ec.SMTP, ec.From).Send(ctx, email.Message{To: ec.From, From: ec.From, Subject: sum.Subject, Body: sum.Body})
+	res := email.NewSMTPSender(ec.SMTP, ec.From).Send(ctx, email.Message{To: ec.From, From: ec.From, Subject: sum.Subject, Body: sum.Body, HTML: sum.HTML})
 	if !res.Success {
 		return fmt.Errorf("could not send the summary: %w", res.Error)
 	}

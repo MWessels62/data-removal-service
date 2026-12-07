@@ -999,6 +999,21 @@ func (s *Store) FindBrokerResponseBySubject(profileID, brokerID, subject string)
 	return r, nil
 }
 
+// LatestBrokerResponse is the newest reply stored from a broker for a
+// profile, or nil when there is none.
+func (s *Store) LatestBrokerResponse(profileID, brokerID string) (*BrokerResponse, error) {
+	r, err := scanBrokerResponse(s.db.QueryRow(
+		`SELECT `+brokerResponseCols+` FROM broker_responses WHERE profile_id = ? AND broker_id = ? ORDER BY received_at DESC, id DESC LIMIT 1`,
+		normalizeProfileID(profileID), brokerID))
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to find latest broker response: %w", err)
+	}
+	return r, nil
+}
+
 // UpdateBrokerResponseClassification updates the classification fields of a
 // response, scoped to the given profile - a response belonging to a
 // different profile is left untouched.

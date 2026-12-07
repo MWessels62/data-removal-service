@@ -351,7 +351,14 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 				if (f.Status != "" && string(r.PipelineStatus) != f.Status) || !matches(r.BrokerName, r.BrokerID, r.Email) {
 					continue
 				}
-				v.Items = append(v.Items, pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: string(r.PipelineStatus), Label: pipelineLabel(string(r.PipelineStatus)), Subject: r.Email, Snippet: journeys[r.BrokerID], URL: "/brokers?search=" + url.QueryEscape(r.BrokerName), Action: "View broker", At: r.SentAt, ID: r.ID, Step: stepLabel(r.Stage)})
+				item := pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: string(r.PipelineStatus), Label: pipelineLabel(string(r.PipelineStatus)), Subject: r.Email, Snippet: journeys[r.BrokerID], URL: "/brokers?search=" + url.QueryEscape(r.BrokerName), Action: "View broker", At: r.SentAt, ID: r.ID, Step: stepLabel(r.Stage)}
+				// A broker that wants something: its reply says what.
+				if r.PipelineStatus == history.PipelineCheckNeedsYou {
+					if reply, err := s.historyStore.LatestBrokerResponse(profileID, r.BrokerID); err == nil && reply != nil {
+						item.URL, item.Action = fmt.Sprintf("/pipeline/responses/%d", reply.ID), "Read response"
+					}
+				}
+				v.Items = append(v.Items, item)
 				if due, ok := deadlines[r.BrokerID]; ok && waitingStatus(string(r.PipelineStatus)) {
 					it := &v.Items[len(v.Items)-1]
 					it.DueText, it.DueTone = dueChip(due, time.Now())
@@ -403,8 +410,11 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 			}
 			snippet, link, action := "Its check says it holds data about you. Review its removal letter and send it.", "/pipeline/advance", "Review and send"
 			if r.PipelineStatus == history.PipelineCheckNeedsYou {
-				snippet = "It wants proof of identity, a form or a portal before it answers. Read its reply under Responses and decide."
+				snippet = "It wants proof of identity, a form or a portal before it answers. Read its reply and decide."
 				link, action = "/brokers?search="+url.QueryEscape(r.BrokerName), "View broker"
+				if reply, err := s.historyStore.LatestBrokerResponse(profileID, r.BrokerID); err == nil && reply != nil {
+					link, action = fmt.Sprintf("/pipeline/responses/%d", reply.ID), "Read response"
+				}
 			}
 			if result, ok := history.SearchResultFor(r); ok {
 				switch {

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"html/template"
 	"net/http"
-	"net/url"
 	"strings"
 	"time"
 
@@ -211,16 +210,28 @@ func (s *Server) handleAPIResponseReviewed(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Response not found", http.StatusNotFound)
 		return
 	}
-	if isHTMX(r) {
-		toast(w, "Marked as reviewed")
-		if r.Header.Get("HX-Target") == "review-decision" {
-			s.renderPartial(w, "partials/review-decision.html", map[string]interface{}{"Reviewed": true})
-			return
-		}
+	backToActions(w, r, "Marked as reviewed. The broker's status stays as it was.")
+}
+
+// backToActions finishes a reply decision. From a row of the Pipeline list
+// the row goes and the page reloads its counts; from a reply's own page it
+// returns to the full Action Required list for the next one, with msg shown
+// there.
+func backToActions(w http.ResponseWriter, r *http.Request, msg string) {
+	const next = "/pipeline?view=actions"
+	if isHTMX(r) && r.Header.Get("HX-Target") != "review-decision" {
+		toast(w, msg)
+		pipelineChanged(w)
 		w.WriteHeader(http.StatusOK)
 		return
 	}
-	http.Redirect(w, r, "/tasks", http.StatusFound)
+	setFlash(w, msg)
+	if isHTMX(r) {
+		w.Header().Set("HX-Redirect", next)
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	http.Redirect(w, r, next, http.StatusSeeOther)
 }
 
 // handleAPIResponseAccept is a person agreeing with a reviewed reply: the
@@ -245,18 +256,7 @@ func (s *Server) handleAPIResponseAccept(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Failed to apply the review: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if isHTMX(r) {
-		label := pipelineLabel(string(plan.Status))
-		toast(w, "Accepted: "+plan.Reply.BrokerName+" is now "+label)
-		if r.Header.Get("HX-Target") == "review-decision" {
-			s.renderPartial(w, "partials/review-decision.html", map[string]interface{}{
-				"Accepted": true, "BrokerName": plan.Reply.BrokerName, "BrokerID": plan.Reply.BrokerID, "Label": label, "Kind": string(plan.Status)})
-			return
-		}
-		w.WriteHeader(http.StatusOK)
-		return
-	}
-	http.Redirect(w, r, "/pipeline?view=requests&q="+url.QueryEscape(plan.Reply.BrokerName), http.StatusSeeOther)
+	backToActions(w, r, "Accepted: "+plan.Reply.BrokerName+" is now "+pipelineLabel(string(plan.Status)))
 }
 
 func (s *Server) handleAPIInboxScan(w http.ResponseWriter, r *http.Request) {
@@ -309,6 +309,8 @@ func (s *Server) scanInbox(w http.ResponseWriter, r *http.Request, opt inbox.Sca
 		writeScanAlert(w, "error", "Failed to fetch emails:", err.Error())
 		return
 	}
+	// Overdue checks and statuses can change even when nothing new came.
+	pipelineChanged(w)
 	if res.Summary.Total == 0 {
 		writeScanAlert(w, "info", "No broker emails found.", fmt.Sprintf("No emails from known data brokers in the last %d days.", opt.Days))
 		return
@@ -336,8 +338,7 @@ func (s *Server) scanInbox(w http.ResponseWriter, r *http.Request, opt inbox.Sca
 				<div>Unknown: <span class="font-semibold">%d</span></div>
 			</div>
 			<p class="mt-2 text-sm">
-				<a href="/tasks" class="underline font-medium">View action items</a> |
-				<a href="/pipeline" class="underline">Refresh page</a>
+				The list below is up to date.
 			</p>
 		</div>
 	`, sum.Total, len(res.New), updated, sum.Success, sum.FormRequired, sum.ConfirmRequired, sum.Pending, sum.Rejected, sum.NoData, sum.Unknown)
@@ -372,6 +373,7 @@ func (s *Server) handleAPIReclassify(w http.ResponseWriter, r *http.Request) {
 		writeScanAlert(w, "info", "No responses to reclassify.", "")
 		return
 	}
+	pipelineChanged(w)
 
 	_, _ = fmt.Fprintf(w, `
 		<div class="alert alert-success">
@@ -390,8 +392,7 @@ func (s *Server) handleAPIReclassify(w http.ResponseWriter, r *http.Request) {
 				<div>Unknown: <span class="font-semibold">%d</span></div>
 			</div>
 			<p class="mt-2 text-sm">
-				<a href="/tasks" class="underline font-medium">View action items</a> |
-				<a href="/pipeline" class="underline">Refresh page</a>
+				The list below is up to date.
 			</p>
 		</div>
 	`, sum.Total, sum.Updated, sum.Unchanged, sum.Pending, sum.Rejected, sum.NoData, sum.Success, sum.FormRequired, sum.ConfirmRequired, sum.Unknown)
