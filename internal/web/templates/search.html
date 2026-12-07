@@ -10,7 +10,7 @@
     <div class="card p-6"><p class="text-secondary">Your broker list has no people-search sites.</p></div>
     {{else}}
     {{template "partials/search-count.html" .Search}}
-    <div class="space-y-3">
+    <div class="card search-list">
         {{range .Search.Rows}}
         {{template "partials/search-row.html" .}}
         {{end}}

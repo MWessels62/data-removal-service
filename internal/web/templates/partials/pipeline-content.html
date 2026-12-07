@@ -11,8 +11,8 @@
                 {{range .Visible}}
                 <a href="{{.URL}}" hx-get="{{.URL}}" hx-target="#pipeline-content" hx-swap="outerHTML" hx-push-url="true"
                    hx-sync="#pipeline-content:replace" class="pipeline-stat {{if .Active}}selected{{end}}" {{if .Active}}aria-current="true"{{end}}>
-                    <span class="text-xs text-muted">{{.Label}}</span>
-                    <span class="num text-2xl text-primary">{{.Count}}</span>
+                    <span class="text-sm text-secondary">{{.Label}}</span>
+                    <span class="num text-lg text-primary">{{.Count}}</span>
                 </a>
                 {{end}}
             </nav>
@@ -28,8 +28,8 @@
         {{range .VisibleCards}}
         <a href="{{.URL}}" hx-get="{{.URL}}" hx-target="#pipeline-content" hx-swap="outerHTML" hx-push-url="true"
            hx-sync="#pipeline-content:replace" class="pipeline-stat {{if .Active}}selected{{end}}" {{if .Active}}aria-current="true"{{end}}>
-            <span class="text-xs text-muted">{{.Label}}</span>
-            <span class="num text-2xl text-primary">{{.Count}}</span>
+            <span class="text-sm text-secondary">{{.Label}}</span>
+            <span class="num text-lg text-primary">{{.Count}}</span>
         </a>
         {{end}}
     </nav>
@@ -122,14 +122,23 @@
                     <div class="pipeline-result-title">
                         {{if .BrokerID}}<a href="/brokers/{{.BrokerID}}/timeline" class="font-semibold text-primary hover:underline" title="Everything with {{.BrokerName}}, in date order">{{.BrokerName}}</a>{{else}}<a href="{{.URL}}" class="font-semibold text-primary hover:underline">{{.BrokerName}}</a>{{end}}
                         <span class="chip chip-{{tone .Kind}}">{{.Label}}</span>{{if .DueText}} <span class="chip chip-{{.DueTone}}">{{.DueText}}</span>{{end}}{{if and $.ShowCheck .Step}} <span class="chip chip-neutral">{{.Step}}</span>{{end}}
-                        {{if .NeedsReview}}<span class="chip chip-warning">Needs review</span>{{end}}
+                        {{if and .NeedsReview (ne .Label "Needs review")}}<span class="chip chip-warning">Needs review</span>{{end}}
+                        {{if .SenderUnverified}}<span class="chip chip-warning" title="Your mail provider couldn’t confirm who sent it">Sender not verified</span>{{end}}
                     </div>
                     {{if .Subject}}<p class="text-sm text-secondary mt-1">{{.Subject}}</p>{{end}}
                     {{if .Snippet}}<p class="text-sm text-muted mt-2">{{.Snippet}}</p>{{end}}
                     <p class="text-xs text-muted mt-2">{{when .At}}</p>
                 </div>
                 <div class="pipeline-result-actions">
+                    {{if .ReviewID}}
+                    <div class="flex flex-wrap gap-2 justify-end">
+                        {{if .AcceptLabel}}<button type="button" class="btn btn-primary" hx-post="/api/pipeline/responses/{{.ReviewID}}/accept" hx-target="closest article" hx-swap="outerHTML" title="Agree with this reading: {{.BrokerName}} moves to {{.AcceptLabel}}">Accept: {{.AcceptLabel}}</button>{{end}}
+                        <button type="button" class="btn btn-secondary" hx-post="/api/pipeline/responses/{{.ReviewID}}/reviewed" hx-target="closest article" hx-swap="outerHTML" title="Take it off Needs Review and leave the status as it is">Dismiss</button>
+                    </div>
+                    <a href="{{.URL}}" class="text-sm text-accent hover:underline">Read it first</a>
+                    {{else}}
                     <a href="{{.URL}}" class="btn btn-secondary">{{.Action}}</a>
+                    {{end}}
                     {{if .FormURL}}<a href="{{.FormURL}}" target="_blank" rel="noopener noreferrer" class="text-xs text-accent">Open form ↗</a>{{end}}
                 </div>
             </article>

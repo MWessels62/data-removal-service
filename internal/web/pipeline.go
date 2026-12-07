@@ -79,6 +79,12 @@ type pipelineItem struct {
 	// DueText is a waiting broker's countdown ("Reply due in 12 days", "3 days
 	// overdue"), with its tone.
 	DueText, DueTone string
+	// ReviewID is a reply that can be accepted or dismissed from the list:
+	// AcceptLabel names the status Accept would set ("" = Dismiss only).
+	// SenderUnverified replies get neither: they need reading first.
+	ReviewID         int64
+	AcceptLabel      string
+	SenderUnverified bool
 }
 type pipelineCard struct {
 	Label, URL string
@@ -377,7 +383,17 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 				if !matches(r.BrokerName, r.BrokerID, r.EmailSubject, r.EmailFrom) && !matching[r.ID] {
 					continue
 				}
-				v.Items = append(v.Items, pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: r.ResponseType, Label: pipelineLabel(r.ResponseType), Subject: r.EmailSubject, URL: fmt.Sprintf("/pipeline/responses/%d", r.ID), Action: "Review response", At: r.ReceivedAt, ID: r.ID, NeedsReview: true})
+				item := pipelineItem{BrokerName: r.BrokerName, BrokerID: r.BrokerID, Kind: r.ResponseType, Label: pipelineLabel(r.ResponseType), Subject: r.EmailSubject, URL: fmt.Sprintf("/pipeline/responses/%d", r.ID), Action: "Review response", At: r.ReceivedAt, ID: r.ID, NeedsReview: true,
+					SenderUnverified: inbox.SenderUnverified(r.SenderAuth)}
+				if !item.SenderUnverified {
+					item.ReviewID = r.ID
+					if stage, err := s.historyStore.StageForReply(profileID, r.BrokerID, r.ReceivedAt); err == nil {
+						if status, ok := inbox.ReviewedStatus(stage, r.ResponseType); ok {
+							item.AcceptLabel = pipelineLabel(string(status))
+						}
+					}
+				}
+				v.Items = append(v.Items, item)
 			}
 		}
 		for _, r := range actions.Checks {

@@ -32,6 +32,18 @@
         }
     });
 
+    // Dropdown menus built on <details class="more-menu">: close after a
+    // choice, on a click elsewhere, and on Escape.
+    document.addEventListener('click', function (e) {
+        document.querySelectorAll('details.more-menu[open]').forEach(function (d) {
+            if (!d.contains(e.target) || e.target.closest('.more-menu-item')) d.open = false;
+        });
+    });
+    document.addEventListener('keyup', function (e) {
+        if (e.key !== 'Escape') return;
+        document.querySelectorAll('details.more-menu[open]').forEach(function (d) { d.open = false; d.querySelector('summary').focus(); });
+    });
+
     document.addEventListener('keydown', function (e) {
         if (e.key !== 'Enter' && e.key !== ' ') return;
         var el = e.target.closest('[role="button"][data-call]');

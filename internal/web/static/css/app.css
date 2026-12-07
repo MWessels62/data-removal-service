@@ -261,3 +261,12 @@ main:focus { outline: none; }
 .broker-cards { display: none; }
 @media (max-width: 63.9375rem) { .broker-table-wide { display: none; } .broker-cards { display: block; } }
 @media (min-width: 48rem) and (max-width: 79.9375rem) { .broker-filters { flex-wrap: wrap; } .broker-search { flex-basis: 100%; } }
+
+/* Search sites: one slim row per site; the record form opens on demand. */
+.search-list { padding: 0; overflow: hidden; }
+.search-row { padding: 14px 18px; border-bottom: 1px solid var(--border-subtle); }
+.search-row:last-child { border-bottom: 0; }
+.search-row-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.search-record > summary { cursor: pointer; margin-top: 6px; width: max-content; }
+.search-record > summary:hover { text-decoration: underline; }
+@media (max-width: 639px) { .search-row-main { flex-direction: column; align-items: stretch; } }

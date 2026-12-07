@@ -56,7 +56,7 @@ func addRemoval(t *testing.T, s *Server, id string, status history.PipelineStatu
 // cardCount reads the number shown on the card with this label.
 func cardCount(t *testing.T, body, label string) int {
 	t.Helper()
-	re := regexp.MustCompile(regexp.QuoteMeta(label) + `</span>\s*<span class="num text-2xl text-primary">(\d+)</span>`)
+	re := regexp.MustCompile(regexp.QuoteMeta(label) + `</span>\s*<span class="num text-lg text-primary">(\d+)</span>`)
 	m := re.FindStringSubmatch(body)
 	if m == nil {
 		return 0 // empty cards are hidden

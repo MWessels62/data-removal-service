@@ -264,6 +264,24 @@
                     <button type="submit" name="action" value="run" class="btn btn-ghost" {{if .Running}}disabled{{end}}>Run now</button>
                 </form>
             </div>
+            <div class="mt-5 pt-4 border-t border-[var(--border-subtle)]" id="weekly-summary">
+                <h3 class="font-medium text-primary">Weekly summary email</h3>
+                <p class="text-sm text-secondary mt-1">Once a week, an automated run emails you from your own mail account to itself: what is waiting on you, and how many replies arrived and requests went out. It gives counts only and names no broker. It needs automation on (above).</p>
+                <div class="flex flex-wrap gap-3 mt-3">
+                    <form method="POST" action="/settings/automation#automation">
+                        {{$.CSRFField}}
+                        {{if and $.Config $.Config.Options.WeeklySummary}}
+                        <button type="submit" name="action" value="summary-off" class="btn btn-secondary">Turn off the weekly summary</button>
+                        {{else}}
+                        <button type="submit" name="action" value="summary-on" class="btn btn-secondary">Turn on the weekly summary</button>
+                        {{end}}
+                    </form>
+                    <form method="POST" action="/settings/automation#automation">
+                        {{$.CSRFField}}
+                        <button type="submit" name="action" value="summary-send" class="btn btn-ghost">Send one now</button>
+                    </form>
+                </div>
+            </div>
             <p class="text-xs text-muted mt-3">
                 Each broker is re-sent 25 days after its last request, within your daily limit. {{if .Supported}}The OS schedule keeps working with this app closed; the in-app option only runs while it's open.{{else}}Your OS has no supported scheduler, so automation runs while this app is open (or run <code>delistd auto</code> in a terminal).{{end}}
             </p>

@@ -109,7 +109,7 @@ func TestSearchRecordInPlace(t *testing.T) {
 	s, _ := searchServer(t)
 	rec := hxRequest(t, s, http.MethodPost, "/api/search/peeps", "site-peeps", url.Values{"result": {"not_found"}})
 	body := rec.Body.String()
-	if rec.Code != http.StatusOK || !strings.HasPrefix(strings.TrimSpace(body), `<article class="card p-4" id="site-peeps"`) ||
+	if rec.Code != http.StatusOK || !strings.HasPrefix(strings.TrimSpace(body), `<article class="search-row" id="site-peeps"`) ||
 		!strings.Contains(body, "Not found <time") || !strings.Contains(body, "Recorded.") ||
 		!strings.Contains(body, `id="search-count" class="text-sm text-secondary" hx-swap-oob="true">1 of 2 sites searched.`) {
 		t.Fatalf("record in place: %d %s", rec.Code, body)

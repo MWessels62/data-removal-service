@@ -10,9 +10,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/config"
 	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/drumandbytes/delistd/internal/schedule"
+	"github.com/drumandbytes/delistd/internal/template"
+	"github.com/drumandbytes/delistd/internal/web"
 	"github.com/spf13/cobra"
 )
 
@@ -194,6 +197,9 @@ func autoCycle(cfgPath string, start time.Time) error {
 			errs = append(errs, fmt.Errorf("inbox: %w", err))
 		}
 	}
+	if cfg.Options.WeeklySummary {
+		errs = append(errs, sendWeeklySummaries(cfgPath, start)...)
+	}
 	return errors.Join(errs...)
 }
 
@@ -264,4 +270,59 @@ func rotateLog(path string) {
 	if fi, err := os.Stat(path); err == nil && fi.Size() > maxAutoLog {
 		_ = os.Rename(path, path+".1")
 	}
+}
+
+// sendWeeklySummaries emails each profile whose weekly summary is due (see
+// options.weekly_summary) what is waiting on it, after the cycle's sends and
+// inbox scan so the numbers are current.
+func sendWeeklySummaries(cfgPath string, now time.Time) []error {
+	cfg, err := config.Load(cfgPath)
+	if err != nil {
+		return []error{fmt.Errorf("weekly summary: %w", err)}
+	}
+	if err := cfg.Unlock(); err != nil {
+		return []error{fmt.Errorf("weekly summary: %w", err)}
+	}
+	dir := filepath.Dir(cfgPath)
+	var due []config.NamedProfile
+	for _, p := range cfg.GetProfiles() {
+		if web.SummaryDue(dir, p.ID, now) {
+			due = append(due, p)
+		}
+	}
+	if len(due) == 0 {
+		return nil
+	}
+	brokerDB, err := broker.LoadList(brokerFile, cfg.Options.BrokerFile, cfg.Options.BrokerList)
+	if err != nil {
+		return []error{fmt.Errorf("weekly summary: %w", err)}
+	}
+	store, err := openHistoryStore(history.DBPathFor(cfgPath))
+	if err != nil {
+		return []error{fmt.Errorf("weekly summary: %w", err)}
+	}
+	defer func() { _ = store.Close() }()
+	eng, err := template.NewEngine()
+	if err != nil {
+		return []error{fmt.Errorf("weekly summary: %w", err)}
+	}
+	srv, err := web.NewServer(0, cfg, cfgPath, brokerDB, store, eng)
+	if err != nil {
+		return []error{fmt.Errorf("weekly summary: %w", err)}
+	}
+	var errs []error
+	for _, p := range due {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		err := srv.SendSummary(ctx, p, now)
+		cancel()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("weekly summary (%s): %w", p.ID, err))
+			continue
+		}
+		if err := web.MarkSummarySent(dir, p.ID, now); err != nil {
+			errs = append(errs, err)
+		}
+		fmt.Printf("📬 Sent profile %q its weekly summary, to its own address.\n", p.ID)
+	}
+	return errs
 }

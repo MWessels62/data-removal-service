@@ -296,3 +296,37 @@ func TestComplaintCommand(t *testing.T) {
 		t.Error("a broker with no requests got a complaint")
 	}
 }
+
+// options.weekly_summary: the cycle mails the profile's own address once,
+// and not again within the week.
+func TestAutoSendsTheWeeklySummaryOnce(t *testing.T) {
+	rl := smtptest.Start(t)
+	e := newCheckEnv(t, checkConfig(rl, "  flow: check_first\n  weekly_summary: true\n"))
+	out, err := e.run(t, "", "auto", "--once")
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustContain(t, out, "weekly summary, to its own address")
+	summaries := 0
+	for _, m := range rl.Messages() {
+		if strings.Contains(m, "weekly summary") {
+			summaries++
+			mustNotLeak(t, "the weekly summary", m)
+			if strings.Contains(m, "za-one") || strings.Contains(m, "ZA One") {
+				t.Error("the summary names a broker")
+			}
+		}
+	}
+	if summaries != 1 {
+		t.Fatalf("%d summaries sent, want 1", summaries)
+	}
+	before := len(rl.Messages())
+	if _, err := e.run(t, "", "auto", "--once"); err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range rl.Messages()[before:] {
+		if strings.Contains(m, "weekly summary") {
+			t.Error("a second summary went out within the week")
+		}
+	}
+}

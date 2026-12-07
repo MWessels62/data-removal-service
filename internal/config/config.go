@@ -431,6 +431,10 @@ type Options struct {
 	// "please reply to" line, so a broker that later spreads the address can
 	// be told apart. Your plain address stays in the letter for lookup.
 	CheckPlusAddress bool `yaml:"check_plus_address,omitempty"`
+	// WeeklySummary: once a week the unattended run (delistd auto, or the
+	// web app's in-app automation) emails you, from your own mail account to
+	// itself, what is waiting on you. Counts only: no broker is named.
+	WeeklySummary bool `yaml:"weekly_summary,omitempty"`
 }
 
 var plusTagChars = regexp.MustCompile(`[^a-z0-9-]+`)

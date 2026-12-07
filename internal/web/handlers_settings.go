@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -66,6 +67,37 @@ func (s *Server) handleSettingsAutomation(w http.ResponseWriter, r *http.Request
 	}
 
 	switch r.FormValue("action") {
+	case "summary-on", "summary-off":
+		cfg := s.getConfig()
+		if cfg == nil {
+			s.renderAutomationMessage(w, r, "Finish setup first.", false)
+			return
+		}
+		newCfg := *cfg
+		newCfg.Options.WeeklySummary = r.FormValue("action") == "summary-on"
+		if err := s.saveConfig(&newCfg); err != nil {
+			s.renderAutomationMessage(w, r, "Failed to save configuration: "+err.Error(), false)
+			return
+		}
+		s.config.Store(&newCfg)
+		if newCfg.Options.WeeklySummary {
+			s.renderAutomationMessage(w, r, "The weekly summary is on. The next automated run sends the first one.", true)
+		} else {
+			s.renderAutomationMessage(w, r, "The weekly summary is off.", true)
+		}
+
+	case "summary-send":
+		p := s.activeProfile(r)
+		ctx, cancel := context.WithTimeout(r.Context(), time.Minute)
+		defer cancel()
+		now := time.Now()
+		if err := s.SendSummary(ctx, p, now); err != nil {
+			s.renderAutomationMessage(w, r, "The summary wasn't sent: "+err.Error(), false)
+			return
+		}
+		_ = MarkSummarySent(filepath.Dir(s.configPath), p.ID, now)
+		s.renderAutomationMessage(w, r, "Summary sent to "+s.getConfig().EmailForProfile(p).From+". Check that inbox.", true)
+
 	case "enable", "disable":
 		cfg := s.getConfig()
 		if cfg == nil {
