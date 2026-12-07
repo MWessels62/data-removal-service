@@ -33,7 +33,7 @@ var DefaultOAuthClientID = "c18deee7-72c5-4ef1-9402-f6a62aa8c75f"
 
 // OAuthClientIDEnv overrides the shared default for every account that sets no
 // client_id, so a user can swap the app without waiting for a release (see
-// docs/oauth-app.md).
+// docs/outlook.md).
 const OAuthClientIDEnv = "DELISTD_OAUTH_CLIENT_ID"
 
 // OAuthClientID is the client id to sign in with: the account's own, else

@@ -248,7 +248,7 @@ func loadPublished() (*BrokerDatabase, error) {
 
 // LoadList resolves the broker database for send-family commands:
 // --brokers, then options.broker_file, then the embedded verified list for
-// "verified", else Load(). audit, guides, update-brokers and reply processing
+// "verified", else Load(). audit, update-brokers and reply processing
 // call Load directly.
 func LoadList(overridePath, configPath, listName string) (*BrokerDatabase, error) {
 	if overridePath != "" {

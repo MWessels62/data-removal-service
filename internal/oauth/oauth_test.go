@@ -305,7 +305,7 @@ func TestScopesStayMinimal(t *testing.T) {
 		"offline_access",
 	}
 	if strings.Join(MicrosoftConsumers.Scopes, " ") != strings.Join(want, " ") {
-		t.Fatalf("scopes changed to %v: asking for more access widens what a stolen sign-in can do, update docs/oauth-app.md and the registration with it", MicrosoftConsumers.Scopes)
+		t.Fatalf("scopes changed to %v: asking for more access widens what a stolen sign-in can do, update docs/outlook.md and the registration with it", MicrosoftConsumers.Scopes)
 	}
 }
 

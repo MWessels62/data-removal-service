@@ -27,8 +27,6 @@ You know those sites like Spokeo, BeenVerified, and Whitepages that have your ho
 
 > **Eraser is now Delistd.** Same project, new name (the old one was too generic to find). Nothing breaks: the `eraser` command, the `ERASER_*` environment variables, the `ghcr.io/drumandbytes/eraser` image and your `~/.eraser` data all keep working for now, with a notice. `brew upgrade` moves you to the `delistd` cask. The old names go away in the next major release; see [docs/stability.md](docs/stability.md#the-eraser--delistd-rename).
 
-> **Upgrading from 1.x?** 2.0 stores your profile's country as an ISO code, encrypts your mail passwords (with an optional passphrase), skips country-specific brokers that don't apply to you, and removes a few old settings. Your config is upgraded automatically on first run and the original is kept as `config.yaml.1x.bak`. See the [upgrade guide](docs/upgrading-to-2.0.md).
-
 ### What to Expect
 
 **The good:** Delistd automatically sends removal request emails to 700+ data brokers. Many brokers process these requests automatically—you send the email, they remove your data, done.

@@ -6,8 +6,3 @@ rules:
         "actions/*": ref-pin
         "drumandbytes/*": ref-pin
         "*": hash-pin
-
-  dangerous-triggers:
-    ignore:
-      # Needed for Dependabot merges; never checks out PR code.
-      - auto-merge.yml

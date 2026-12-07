@@ -17,7 +17,7 @@ permissions:
 
 jobs:
   # What did this PR touch? `code` is anything the Go build, tests or shipped
-  # binary depend on; `site` is the website, docs and their build scripts; `workflows` is the workflow files. A
+  # binary depend on; `workflows` is the workflow files. A
   # change to this file counts as both, so editing the gates re-tests everything.
   # Any error falls back to running everything.
   changes:
@@ -26,7 +26,6 @@ jobs:
     timeout-minutes: 5
     outputs:
       code: ${{ steps.diff.outputs.code }}
-      site: ${{ steps.diff.outputs.site }}
       workflows: ${{ steps.diff.outputs.workflows }}
     steps:
       - uses: actions/checkout@v7
@@ -41,7 +40,6 @@ jobs:
           hit() { grep -qE "$1" <<<"$files" && echo true || echo false; }
           {
             echo "code=$(hit '^(cmd|internal|data|scripts)/|^(go\.mod|go\.sum|codecov\.yml|mise\.toml|\.github/workflows/ci\.yml)$')"
-            echo "site=$(hit '^(site|docs)/|^\.github/workflows/ci\.yml$')"
             echo "workflows=$(hit '^\.github/(workflows/|actions/|(zizmor|actionlint)\.ya?ml$)')"
           } | tee -a "$GITHUB_OUTPUT"
 
@@ -107,51 +105,22 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: go run ./scripts/covgate -profile coverage.out -base "origin/${BASE_REF}" -project-min 88 -patch-min 80
 
-  # A broken site only surfaced after merge, when deploy.yaml ran on main.
-  site:
-    name: Site build
-    needs: changes
-    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.site == 'true'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          fetch-depth: 0 # the versioned docs read every release tag
-
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-
-      - uses: peaceiris/actions-hugo@2752ce1d29631191ea3f27c23495fa06139a5b78 # v3.2.1
-        with:
-          hugo-version: "0.165.0"
-
-      - name: Build the site
-        run: ./site/build.sh
-
-  # axe-core (WCAG 2.2 A/AA, light and dark) over the website and the web UI
-  # running against fictional seed data. See scripts/a11y/run.sh.
+  # axe-core (WCAG 2.2 A/AA, light and dark) over the web UI running against
+  # fictional seed data. See scripts/a11y/run.sh.
   a11y:
     name: Accessibility
     needs: changes
-    if: needs.changes.outputs.code == 'true' || needs.changes.outputs.site == 'true'
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-          fetch-depth: 0 # the versioned docs read every release tag
 
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-
-      - uses: peaceiris/actions-hugo@2752ce1d29631191ea3f27c23495fa06139a5b78 # v3.2.1
-        with:
-          hugo-version: "0.165.0"
 
       - uses: actions/setup-node@v7
         with:
@@ -219,7 +188,7 @@ jobs:
   required-checks-passed:
     name: Required checks passed
     runs-on: ubuntu-latest
-    needs: [changes, ci, zizmor, actionlint, coverage, site, a11y, cross-platform, vulncheck]
+    needs: [changes, ci, zizmor, actionlint, coverage, a11y, cross-platform, vulncheck]
     if: always()
     steps:
       - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')

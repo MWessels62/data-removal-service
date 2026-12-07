@@ -43,5 +43,5 @@ Everything a person needs should be doable from either surface. This is the stat
 | Task | Where | Why |
 |---|---|---|
 | `confirm` (open confirmation links in a browser) | CLI only | Needs the headless-browser automation, which the web server doesn't drive; the web UI lists confirmation links as tasks to do by hand |
-| `audit-brokers`, `validate-brokers`, `guides` | CLI only | List maintenance and site generation, not end-user tasks |
+| `audit-brokers`, `validate-brokers` | CLI only | List maintenance, not end-user tasks |
 | `serve`, `mcp` server | CLI only | They start the other surfaces |

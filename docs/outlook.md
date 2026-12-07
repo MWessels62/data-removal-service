@@ -12,7 +12,7 @@ Microsoft only allows sign-in through a registered app. Delistd ships a shared o
 
 Microsoft's approval page will call the app an **unverified** publisher. That is expected: Drumandbytes has not completed Microsoft's publisher verification yet. The app asks only for `IMAP.AccessAsUser.All`, `SMTP.Send` and `offline_access`: read and send mail for the account you approve, and stay signed in. It has no secret, and Delistd never sees your Microsoft password. You can see and revoke it any time in your Microsoft account's app permissions.
 
-If you would rather not depend on the shared app, or it ever stops working, register your own (free, no secret) and use it with `client_id:` in the config or `--client-id`. `DELISTD_OAUTH_CLIENT_ID` overrides the shared app for accounts without their own `client_id` (see [oauth-app.md](oauth-app.md)). Steps:
+If you would rather not depend on the shared app, or it ever stops working, register your own (free, no secret) and use it with `client_id:` in the config or `--client-id`. `DELISTD_OAUTH_CLIENT_ID` overrides the shared app for accounts without their own `client_id`. Steps:
 
 1. Open [entra.microsoft.com](https://entra.microsoft.com) → **App registrations** → **New registration**, signed in with your Microsoft account.
 2. Name: anything (e.g. `Delistd`). Supported account types: **Personal Microsoft accounts only**. Leave the redirect URI empty. **Register**.

@@ -99,8 +99,6 @@ send through any SMTP provider (Gmail, Proton Mail Bridge, Fastmail, ...).`,
 	rootCmd.PersistentFlags().StringVar(&profileFlag, "profile", "", "Profile ID to operate as (default: the only configured profile; required if you've configured more than one via 'delistd profile add')")
 
 	rootCmd.PersistentPreRun = func(cmd *cobra.Command, args []string) {
-		announceRename(cmd)
-		announceTwoPointZero(cmd)
 		migrateSchedule(cmd)
 	}
 
@@ -128,7 +126,6 @@ send through any SMTP provider (Gmail, Proton Mail Bridge, Fastmail, ...).`,
 	rootCmd.AddCommand(complaintCmd())
 	rootCmd.AddCommand(updateBrokersCmd())
 	rootCmd.AddCommand(validateBrokersCmd())
-	rootCmd.AddCommand(guidesCmd())
 	rootCmd.AddCommand(autoCmd())
 	rootCmd.AddCommand(scheduleCmd())
 	rootCmd.AddCommand(passphraseCmd())

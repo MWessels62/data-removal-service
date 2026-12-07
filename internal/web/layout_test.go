@@ -20,3 +20,13 @@ func TestJobPillStaysHiddenWithoutAJob(t *testing.T) {
 		t.Error("the hidden override for nav links is missing: the pill would show with no job running")
 	}
 }
+
+// dashboard renders the Dashboard page and returns its HTML.
+func dashboard(t *testing.T, s *Server) string {
+	t.Helper()
+	rec := checkGET(s, "/")
+	if rec.Code != 200 {
+		t.Fatalf("dashboard: %d", rec.Code)
+	}
+	return rec.Body.String()
+}

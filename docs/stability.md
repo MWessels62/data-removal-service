@@ -1,6 +1,6 @@
 # Stability and versioning
 
-Delistd follows [semantic versioning](https://semver.org/) from 1.0.0 onward (2.0.0 was the first major bump; see [upgrading-to-2.0.md](upgrading-to-2.0.md)). A change that could break a working setup needs a major version (2.0). New features come in minor versions (1.x), and fixes and broker-list updates come in patch versions.
+Delistd follows [semantic versioning](https://semver.org/) from 1.0.0 onward (2.0.0 was the first major bump). A change that could break a working setup needs a major version (2.0). New features come in minor versions (1.x), and fixes and broker-list updates come in patch versions.
 
 This page defines what counts as "a working setup".
 
@@ -26,7 +26,6 @@ This page defines what counts as "a working setup".
 - The removal-request templates' wording. It's improved as broker replies teach us what works.
 - `delistd mcp` (the MCP server, its tool names and arguments, and its `approve`/`pending` subcommands). It is experimental and outside the stability contract until it is promoted here.
 - The contents of the broker lists and of the mail-provider presets in setup. Presets only prefill fields, so a changed preset never alters a saved config.
-- Hidden commands, such as `guides`, the project website's page generator.
 - Go packages under `internal/`. Delistd is a program, not a library.
 
 ## The Eraser → Delistd rename

@@ -30,8 +30,6 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		"BrokerCount":   len(s.brokers().Brokers),
 		"RecentHistory": s.getRecentHistory(active.ID, 10),
 		"Stats":         s.getStats(active.ID),
-		"WhatsNew":      s.whatsNew(),
-		"RenameNotice":  s.renameNotice(),
 		"PipelineStats": s.getPipelineStats(active.ID),
 		"NextSteps":     s.nextSteps(cfg, active),
 	}
