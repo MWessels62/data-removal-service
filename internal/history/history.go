@@ -132,6 +132,9 @@ type BrokerResponse struct {
 	// Sealed: the body is stored encrypted for an encrypted profile that is
 	// locked, so EmailBody is empty. Log in to the profile to read it.
 	Sealed bool
+	// SenderAuth is whether the mail provider vouched for the sender:
+	// "pass", "fail", "none" (no result), or "" (stored before it was checked).
+	SenderAuth string
 }
 
 // PendingTask represents a task that needs human intervention
@@ -314,6 +317,10 @@ func (s *Store) migrate() error {
 	if err := addColumnIfMissing(s.db, `ALTER TABLE broker_responses ADD COLUMN email_body TEXT`); err != nil {
 		return err
 	}
+	// sender_auth: whether the mail provider vouched for a reply's sender.
+	if err := addColumnIfMissing(s.db, `ALTER TABLE broker_responses ADD COLUMN sender_auth TEXT NOT NULL DEFAULT ''`); err != nil {
+		return err
+	}
 	// profile_id: existing rows in all three tables become DefaultProfileID,
 	// so pre-upgrade history stays visible.
 	if err := addColumnIfMissing(s.db, `ALTER TABLE removal_requests ADD COLUMN profile_id TEXT NOT NULL DEFAULT '`+DefaultProfileID+`'`); err != nil {
@@ -374,7 +381,8 @@ func (s *Store) migrate() error {
 		needs_review INTEGER DEFAULT 0,
 		received_at DATETIME,
 		processed_at DATETIME,
-		created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+		sender_auth TEXT NOT NULL DEFAULT ''
 	);
 
 	CREATE INDEX IF NOT EXISTS idx_br_broker_id ON broker_responses(broker_id);
@@ -869,8 +877,8 @@ func (s *Store) AddBrokerResponse(resp *BrokerResponse) error {
 
 	query := `
 	INSERT INTO broker_responses (profile_id, broker_id, broker_name, response_type, email_from, email_subject, email_body,
-		form_url, confirm_url, confidence, needs_review, received_at, processed_at, created_at)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		form_url, confirm_url, confidence, needs_review, received_at, processed_at, created_at, sender_auth)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 
 	needsReview := 0
@@ -881,7 +889,7 @@ func (s *Store) AddBrokerResponse(resp *BrokerResponse) error {
 	result, err := s.db.Exec(query,
 		resp.ProfileID, resp.BrokerID, resp.BrokerName, resp.ResponseType, resp.EmailFrom, resp.EmailSubject, sealBody(resp.ProfileID, resp.EmailBody),
 		resp.FormURL, resp.ConfirmURL, resp.Confidence, needsReview,
-		resp.ReceivedAt, time.Now(), time.Now(),
+		resp.ReceivedAt, time.Now(), time.Now(), resp.SenderAuth,
 	)
 	if err != nil {
 		return fmt.Errorf("failed to insert broker response: %w", err)
@@ -920,9 +928,9 @@ func (s *Store) AddBrokerResponseIfNew(resp *BrokerResponse) (inserted bool, err
 // pages, which don't show bodies and can hold hundreds of rows.
 const (
 	brokerResponseCols = `id, profile_id, broker_id, broker_name, response_type, email_from, email_subject, email_body,
-		form_url, confirm_url, confidence, needs_review, received_at, processed_at, created_at`
+		form_url, confirm_url, confidence, needs_review, received_at, processed_at, created_at, sender_auth`
 	brokerResponseColsNoBody = `id, profile_id, broker_id, broker_name, response_type, email_from, email_subject, '' AS email_body,
-		form_url, confirm_url, confidence, needs_review, received_at, processed_at, created_at`
+		form_url, confirm_url, confidence, needs_review, received_at, processed_at, created_at, sender_auth`
 )
 
 func scanBrokerResponse(scanner interface{ Scan(...any) error }) (*BrokerResponse, error) {
@@ -931,7 +939,7 @@ func scanBrokerResponse(scanner interface{ Scan(...any) error }) (*BrokerRespons
 	var receivedAt, processedAt, createdAt sql.NullString
 	var emailBody, formURL, confirmURL sql.NullString
 	if err := scanner.Scan(&r.ID, &r.ProfileID, &r.BrokerID, &r.BrokerName, &r.ResponseType, &r.EmailFrom, &r.EmailSubject, &emailBody,
-		&formURL, &confirmURL, &r.Confidence, &needsReviewInt, &receivedAt, &processedAt, &createdAt); err != nil {
+		&formURL, &confirmURL, &r.Confidence, &needsReviewInt, &receivedAt, &processedAt, &createdAt, &r.SenderAuth); err != nil {
 		return nil, err
 	}
 	r.EmailBody, r.Sealed = openBody(r.ProfileID, emailBody.String)
@@ -1015,6 +1023,15 @@ func (s *Store) UpdateBrokerResponseBody(id int64, profileID string, body string
 	_, err := s.db.Exec(query, sealBody(profileID, body), id, normalizeProfileID(profileID))
 	if err != nil {
 		return fmt.Errorf("failed to update broker response body: %w", err)
+	}
+	return nil
+}
+
+// UpdateBrokerResponseSenderAuth records whether the mail provider vouched
+// for a stored reply's sender, for one stored before senders were checked.
+func (s *Store) UpdateBrokerResponseSenderAuth(id int64, profileID, auth string) error {
+	if _, err := s.db.Exec(`UPDATE broker_responses SET sender_auth = ? WHERE id = ? AND profile_id = ?`, auth, id, normalizeProfileID(profileID)); err != nil {
+		return fmt.Errorf("failed to update broker response sender check: %w", err)
 	}
 	return nil
 }

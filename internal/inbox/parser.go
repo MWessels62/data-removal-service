@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"golang.org/x/net/html"
+
+	"github.com/drumandbytes/delistd/internal/broker"
 )
 
 // ExtractedURLs contains categorized URLs from an email
@@ -410,16 +412,48 @@ func GetPrimaryFormURL(urls ExtractedURLs, brokerDomain string) string {
 
 // GetPrimaryConfirmationURL returns the most likely confirmation URL
 func GetPrimaryConfirmationURL(urls ExtractedURLs, brokerDomain string) string {
-	// Prefer URLs that match the broker domain
+	// Prefer a link whose website is the broker's own (or a subdomain of
+	// it): the domain merely appearing in the link, as in
+	// https://evil.test/?r=broker.com, doesn't count.
 	for _, u := range urls.ConfirmationURLs {
-		if strings.Contains(strings.ToLower(u), brokerDomain) {
+		if LinkOnDomain(u, brokerDomain) {
 			return u
 		}
 	}
+	// Else the first one: links are often click-tracked through a mailing
+	// service. The reply page shows where such a link really goes.
 
 	if len(urls.ConfirmationURLs) > 0 {
 		return urls.ConfirmationURLs[0]
 	}
 
 	return ""
+}
+
+// LinkHost is the lower-cased host of an http(s) link, "" if it isn't one.
+func LinkHost(rawURL string) string {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return ""
+	}
+	return strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+}
+
+// LinkOnDomain reports whether a link's host is one of domains or a
+// subdomain of one. A shared mail provider's domain never counts.
+func LinkOnDomain(rawURL string, domains ...string) bool {
+	host := LinkHost(rawURL)
+	if host == "" {
+		return false
+	}
+	for _, d := range domains {
+		d = broker.NormalizeDomain(d)
+		if d == "" || broker.SharedMailDomain(d) || !strings.Contains(d, ".") {
+			continue
+		}
+		if host == d || strings.HasSuffix(host, "."+d) {
+			return true
+		}
+	}
+	return false
 }

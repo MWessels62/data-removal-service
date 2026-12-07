@@ -80,8 +80,12 @@ func (s *Server) Deliver(t testing.TB, folder, from, subject, body string) {
 // DeliverTo is Deliver to a given recipient address.
 func (s *Server) DeliverTo(t testing.TB, folder, from, to, subject, body string) {
 	t.Helper()
-	msg := fmt.Sprintf("From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%d@test>\r\nContent-Type: text/plain\r\n\r\n%s",
-		from, to, subject, time.Now().Format(time.RFC1123Z), time.Now().UnixNano(), body)
+	// The sender check a real provider (Gmail, Outlook) adds on delivery:
+	// it passes, as it would for a genuine broker.
+	_, domain, _ := strings.Cut(from, "@")
+	msg := fmt.Sprintf("Authentication-Results: mx.test; dkim=pass header.d=%s; dmarc=pass header.from=%s\r\n"+
+		"From: %s\r\nTo: %s\r\nSubject: %s\r\nDate: %s\r\nMessage-ID: <%d@test>\r\nContent-Type: text/plain\r\n\r\n%s",
+		domain, domain, from, to, subject, time.Now().Format(time.RFC1123Z), time.Now().UnixNano(), body)
 	if err := s.Mailbox(t, folder).CreateMessage(nil, time.Now(), strings.NewReader(msg)); err != nil {
 		t.Fatal(err)
 	}

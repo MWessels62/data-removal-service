@@ -13,7 +13,7 @@
     <div class="card p-6 mb-4">
         <div class="flex flex-wrap gap-2 mb-4">
             <a href="{{.MailtoURL}}" class="btn btn-primary">Open in mail app</a>
-            <button type="button" class="btn btn-secondary" onclick="copyEmail(this)">Copy email text</button>
+            <button type="button" class="btn btn-secondary" data-call="copyEmail">Copy email text</button>
             <button
                 class="btn btn-ghost"
                 hx-post="/api/brokers/{{.Broker.ID}}/mark-sent"
@@ -41,6 +41,7 @@
 
 <script>
 function copyEmail(btn) {
+    btn = btn instanceof Element ? btn : this;
     var text = "To: {{.Broker.Email}}\nSubject: {{.Subject}}\n\n" + document.getElementById('email-body').textContent;
     navigator.clipboard.writeText(text).then(function () {
         var orig = btn.textContent;

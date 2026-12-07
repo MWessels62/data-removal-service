@@ -8,6 +8,7 @@ import (
 
 	"golang.org/x/net/html"
 
+	"github.com/drumandbytes/delistd/internal/broker"
 	"github.com/drumandbytes/delistd/internal/history"
 	"github.com/drumandbytes/delistd/internal/inbox"
 )
@@ -21,6 +22,9 @@ type replyView struct {
 	WhyNote   string // said instead of phrases when none matched
 	Sealed    bool   // stored encrypted for a profile that is logged out
 	Truncated bool   // Body was cut to the limit
+	// SenderUnverified: the mail provider didn't vouch for the sender, so
+	// the reply changed nothing on its own (see inbox.SenderUnverified).
+	SenderUnverified bool
 }
 
 var htmlBodyPattern = regexp.MustCompile(`(?i)<(html|body|div|p|br|table|span|td)\b`)
@@ -28,7 +32,7 @@ var htmlBodyPattern = regexp.MustCompile(`(?i)<(html|body|div|p|br|table|span|td
 // newReplyView builds the view of a reply. limit > 0 cuts the body to about
 // that many bytes (the timeline's inline preview); 0 shows all of it.
 func newReplyView(resp *history.BrokerResponse, limit int) replyView {
-	v := replyView{Sealed: resp.Sealed && resp.EmailBody == ""}
+	v := replyView{Sealed: resp.Sealed && resp.EmailBody == "", SenderUnverified: inbox.SenderUnverified(resp.SenderAuth)}
 	text := resp.EmailBody
 	if htmlBodyPattern.MatchString(text) {
 		text = readableText(text)
@@ -152,4 +156,38 @@ func readableText(body string) string {
 	out := strings.Join(lines, "\n")
 	out = blankRun.ReplaceAllString(out, "\n\n")
 	return strings.TrimSpace(out)
+}
+
+// replyLink is a link from a reply, with where it really goes.
+type replyLink struct {
+	Label, URL, Host string
+	Offsite          bool // not on the broker's own site (nor its sender's domain)
+}
+
+// replyLinks lists a reply's form and confirmation links, each checked
+// against the broker's own domains: its website, reply_domains, and the
+// domain the reply came from unless that is a shared mail provider.
+func replyLinks(resp *history.BrokerResponse, b *broker.Broker) []replyLink {
+	var domains []string
+	if _, d, ok := strings.Cut(resp.EmailFrom, "@"); ok {
+		domains = append(domains, strings.Trim(d, "> "))
+	}
+	if b != nil {
+		domains = append(domains, b.Domain())
+		domains = append(domains, b.ReplyDomains...)
+	}
+	var out []replyLink
+	add := func(label, u string) {
+		if u == "" {
+			return
+		}
+		host := inbox.LinkHost(u)
+		if host == "" {
+			return // not an http(s) link: not offered as a button
+		}
+		out = append(out, replyLink{Label: label, URL: u, Host: host, Offsite: !inbox.LinkOnDomain(u, domains...)})
+	}
+	add("Open Form", resp.FormURL)
+	add("Open Confirmation Link", resp.ConfirmURL)
+	return out
 }

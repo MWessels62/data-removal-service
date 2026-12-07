@@ -40,7 +40,7 @@
                         <form method="POST" action="/settings/profiles/{{.ID}}/forget">{{$.CSRFField}}<button type="submit" class="btn btn-ghost text-sm py-1 px-3">Forget</button></form>{{end}}
                         <a href="/settings/profiles/{{.ID}}/edit" class="btn btn-ghost text-sm py-1 px-3">Edit</a>
                         {{if gt (len $.Profiles) 1}}
-                        <button type="button" onclick="deleteProfile('{{.ID}}')" class="btn btn-ghost text-sm py-1 px-3 text-error">Delete</button>
+                        <button type="button" data-call="deleteProfile" data-arg="{{.ID}}" class="btn btn-ghost text-sm py-1 px-3 text-error">Delete</button>
                         {{end}}
                     </div>
                 </div>
@@ -149,7 +149,7 @@
                     </div>
                 </div>
             </div>
-            <button type="button" onclick="document.getElementById('inbox-form').classList.toggle('hidden')" class="btn btn-secondary w-full">
+            <button type="button" data-toggle="inbox-form" class="btn btn-secondary w-full">
                 <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z"/>
                 </svg>
@@ -176,7 +176,7 @@
                         Enable Inbox Monitoring
                     </button>
                     {{if and .Config .Config.Inbox .Config.Inbox.Enabled}}
-                    <button type="button" onclick="document.getElementById('inbox-form').classList.add('hidden')" class="btn btn-ghost">
+                    <button type="button" data-hide="inbox-form" class="btn btn-ghost">
                         Cancel
                     </button>
                     {{end}}
@@ -442,7 +442,7 @@
             <div id="danger-zone-result" class="mb-3"></div>
 
             <div class="space-y-3">
-                <button id="clear-history-btn" onclick="clearAllHistory()" class="btn btn-danger w-full justify-start">
+                <button id="clear-history-btn" data-call="clearAllHistory" class="btn btn-danger w-full justify-start">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
                     </svg>

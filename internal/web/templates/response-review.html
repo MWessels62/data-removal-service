@@ -50,7 +50,13 @@
             <dl class="space-y-3 mb-6">
                 <div>
                     <dt class="text-xs text-muted">From</dt>
-                    <dd class="text-sm text-primary">{{.Response.EmailFrom}}</dd>
+                    <dd class="text-sm text-primary break-words">{{.Response.EmailFrom}}
+                        {{if eq .Response.SenderAuth "pass"}}<span class="badge badge-success ml-1" title="Your mail provider confirmed this email came from the sender's domain (DKIM or DMARC passed).">Sender verified</span>
+                        {{else if .Reply.SenderUnverified}}<span class="badge badge-warning ml-1">Sender not verified</span>{{end}}
+                    </dd>
+                    {{if .Reply.SenderUnverified}}
+                    <dd class="text-xs text-secondary mt-1">Your mail provider couldn&rsquo;t confirm this email really came from {{.Response.EmailFrom}}{{if eq .Response.SenderAuth "none"}} (it added no sender check){{end}}. Anyone can write a broker&rsquo;s address in the From line, so it hasn&rsquo;t changed {{.Response.BrokerName}}&rsquo;s status. Accept it only if it reads as genuine, and don&rsquo;t follow its links if in doubt.</dd>
+                    {{end}}
                 </div>
                 <div>
                     <dt class="text-xs text-muted">Subject</dt>
@@ -96,14 +102,15 @@
                     {{end}}
                 </div>
                 {{end}}
-                {{if or .Response.FormURL .Response.ConfirmURL}}
+                {{if .Links}}
                 <div class="mt-4 space-y-2">
-                    {{if .Response.FormURL}}
-                    <a href="{{.Response.FormURL}}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary w-full">Open Form</a>
+                    {{range .Links}}
+                    <div>
+                        <a href="{{.URL}}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary w-full">{{.Label}}</a>
+                        <p class="text-xs mt-1 break-words {{if .Offsite}}text-warning{{else}}text-muted{{end}}">Goes to <strong>{{.Host}}</strong>{{if .Offsite}}, not {{$.Response.BrokerName}}&rsquo;s own site. Links are often tracked through a mailing service, so this can be normal: check the address bar before entering anything.{{end}}</p>
+                    </div>
                     {{end}}
-                    {{if .Response.ConfirmURL}}
-                    <a href="{{.Response.ConfirmURL}}" target="_blank" rel="noopener noreferrer" class="btn btn-secondary w-full">Open Confirmation Link</a>
-                    {{end}}
+                    {{if .Reply.SenderUnverified}}<p class="text-xs text-warning">The sender isn&rsquo;t verified: be careful with these links.</p>{{end}}
                 </div>
                 {{end}}
             </div>

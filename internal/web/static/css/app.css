@@ -120,8 +120,11 @@ summary { min-height: 24px; }
     main summary { min-height: 44px; padding-block: 0.6rem; }
 }
 /* the menu button shows below 640px (the utilities' sm breakpoint), so the switch moves exactly there */
-@media (max-width: 39.9375rem) { .theme-switch.theme-switch-bar { display: none; } }
-@media (min-width: 40rem) { .theme-switch.theme-switch-menu { display: none; } }
+/* Below 1024px the header keeps the logo, profile and log-in controls and
+   moves the pages and theme into the menu: five links, the profile
+   switcher and the theme switch don't fit in one row on a tablet. */
+@media (max-width: 63.9375rem) { .theme-switch.theme-switch-bar { display: none; } }
+@media (min-width: 64rem) { .theme-switch.theme-switch-menu { display: none; } #mobile-nav { display: none !important; } }
 
 /* ---- Small screens: rows that were built for width ---- */
 @media (max-width: 40rem) {
@@ -162,9 +165,11 @@ summary { min-height: 24px; }
 .theme-toggle:hover { background: var(--bg-elevated); color: var(--text-primary); }
 .theme-toggle svg { width: 17px; height: 17px; }
 .profile-switcher select { height: 36px; padding: 0 28px 0 10px; border-radius: var(--radius-control); background-color: var(--bg-surface); border: 1px solid var(--border); color: var(--text-primary); font-size: 14px; cursor: pointer; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='M6 9l6 6 6-6'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 6px center; background-size: 16px; }
+.profile-switcher select { max-width: 13rem; text-overflow: ellipsis; }
 .profile-switcher select:hover { background-color: var(--bg-elevated); }
 .mobile-menu { display: none; }
-@media (max-width: 640px) { .desktop-nav { display: none; } .mobile-menu { display: block; } }
+.desktop-nav { display: flex; }
+@media (max-width: 63.9375rem) { .desktop-nav { display: none; } .mobile-menu { display: block; } }
 .skip-link { position: absolute; left: 0.5rem; top: -4rem; z-index: 100; padding: 0.5rem 1rem; border-radius: var(--radius-control); background: var(--accent-solid); color: var(--accent-ink); font-weight: 600; }
 .skip-link:focus { top: 0.5rem; }
 main:focus { outline: none; }
@@ -224,8 +229,9 @@ main:focus { outline: none; }
 .bottom-nav-link { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; font-size: 11px; color: var(--text-secondary); text-decoration: none; }
 .bottom-nav-link svg { width: 22px; height: 22px; }
 .bottom-nav-link.active { color: var(--accent); font-weight: 600; }
-@media (min-width: 640px) { .bottom-nav { display: none; } }
-@media (max-width: 639px) { body { padding-bottom: 64px; } }
+/* The page bar stands in for the header links wherever those are hidden. */
+@media (min-width: 64rem) { .bottom-nav { display: none; } }
+@media (max-width: 63.9375rem) { body { padding-bottom: 64px; } }
 
 /* Settings tabs */
 .settings-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); }
@@ -248,3 +254,10 @@ main:focus { outline: none; }
 .why-box { padding: 12px 14px; border-radius: var(--radius-control); background: var(--bg-elevated); }
 .reply-details > summary { color: var(--accent); }
 .reply-details > summary:hover { text-decoration: underline; }
+
+/* Brokers: the table needs about 1024px; narrower screens get the card list.
+   Between tablet and wide desktop the search box takes its own row, so the
+   filters beside it don't squeeze it to nothing. */
+.broker-cards { display: none; }
+@media (max-width: 63.9375rem) { .broker-table-wide { display: none; } .broker-cards { display: block; } }
+@media (min-width: 48rem) and (max-width: 79.9375rem) { .broker-filters { flex-wrap: wrap; } .broker-search { flex-basis: 100%; } }

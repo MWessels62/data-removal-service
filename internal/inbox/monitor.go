@@ -44,6 +44,7 @@ type Email struct {
 	ReceivedAt time.Time
 	BrokerID   string // Matched broker ID (if found)
 	BrokerName string // Matched broker name (if found)
+	SenderAuth string // SenderVerified, SenderFailed or SenderUnchecked (see senderauth.go)
 }
 
 // NewMonitor creates a new inbox monitor
@@ -340,6 +341,7 @@ func (m *Monitor) parseMessage(msg *imap.Message, section *imap.BodySectionName)
 		}
 	}
 
+	email.SenderAuth = SenderUnchecked
 	r := msg.GetBody(section)
 	if r == nil {
 		return email, nil
@@ -349,6 +351,7 @@ func (m *Monitor) parseMessage(msg *imap.Message, section *imap.BodySectionName)
 	if err != nil {
 		return email, nil // Return without body on parse error
 	}
+	email.SenderAuth = ReadSenderAuth(mr.Header.Get("Authentication-Results"), email.FromDomain)
 
 	for {
 		p, err := mr.NextPart()

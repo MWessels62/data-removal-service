@@ -87,10 +87,37 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		filteredHistory = allHistory
 	}
 
+	// Older rows (and some imports) stored the broker's id as its name:
+	// show the list's name for those.
+	db := s.brokers()
+	for i := range filteredHistory {
+		if h := &filteredHistory[i]; h.BrokerName == "" || h.BrokerName == h.BrokerID {
+			if b := db.FindByID(h.BrokerID); b != nil && b.Name != "" {
+				h.BrokerName = b.Name
+			}
+		}
+	}
+	// The totals cover every request, whichever filter is on.
+	sent, failed := 0, 0
+	for _, h := range allHistory {
+		if h.Status == history.StatusSent {
+			sent++
+		} else {
+			failed++
+		}
+	}
+	sentPct := 0
+	if sent+failed > 0 {
+		sentPct = sent * 100 / (sent + failed)
+	}
 	data := map[string]interface{}{
 		"Title":        "History",
 		"History":      filteredHistory,
 		"StatusFilter": statusFilter,
+		"Total":        len(allHistory),
+		"Sent":         sent,
+		"Failed":       failed,
+		"SentPct":      sentPct,
 	}
 	s.renderWithCSRF(w, r, "history.html", data)
 }
@@ -144,7 +171,8 @@ func (s *Server) handleResponseReview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Response not found", http.StatusNotFound)
 		return
 	}
-	data := map[string]interface{}{"Title": "Review Response", "Response": response, "Reply": newReplyView(response, 0)}
+	data := map[string]interface{}{"Title": "Review Response", "Response": response, "Reply": newReplyView(response, 0),
+		"Links": replyLinks(response, s.brokers().FindByID(response.BrokerID))}
 	// Say what Accept would do before anyone presses it. It's offered for
 	// any reply whose reading settles a status, reviewed or not, so a reply
 	// marked reviewed before Accept existed can still be applied.

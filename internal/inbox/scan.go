@@ -113,6 +113,13 @@ func RecordReplyForProfile(store *history.Store, e *Email, profileID string, rec
 		stage = history.StageRemove
 	}
 	classified := ClassifyForStage(e, stage)
+	// A reply whose sender the mail provider didn't vouch for could be
+	// forged: it waits for a person instead of moving the broker on.
+	unverified := SenderUnverified(e.SenderAuth)
+	if unverified {
+		classified.NeedsReview = true
+		classified.Reason = "Sender not verified by your mail provider. " + classified.Reason
+	}
 	body := e.Body
 	if body == "" {
 		body = e.HTMLBody
@@ -128,12 +135,17 @@ func RecordReplyForProfile(store *history.Store, e *Email, profileID string, rec
 				classified.FormURL, classified.ConfirmURL, classified.Confidence, classified.NeedsReview); err != nil {
 				return classified, ReplySeen, err
 			}
+			if existing.SenderAuth == "" && e.SenderAuth != "" {
+				if err := store.UpdateBrokerResponseSenderAuth(existing.ID, existing.ProfileID, e.SenderAuth); err != nil {
+					return classified, ReplySeen, err
+				}
+			}
 			if existing.EmailBody == "" && !existing.Sealed && body != "" {
 				if err := store.UpdateBrokerResponseBody(existing.ID, existing.ProfileID, body); err != nil {
 					return classified, ReplyUpdated, err
 				}
 			}
-			if classified.Type == ResponseNoData {
+			if classified.Type == ResponseNoData && !unverified {
 				if err := store.ResolveNoData(profileID, e.BrokerID, true); err != nil {
 					return classified, ReplyUpdated, err
 				}
@@ -155,9 +167,13 @@ func RecordReplyForProfile(store *history.Store, e *Email, profileID string, rec
 		Confidence:   classified.Confidence,
 		NeedsReview:  classified.NeedsReview,
 		ReceivedAt:   e.ReceivedAt,
+		SenderAuth:   e.SenderAuth,
 	})
 	if err != nil {
 		return classified, ReplySeen, err
+	}
+	if unverified {
+		return classified, outcomeFor(inserted), nil // Accept on its review page applies it
 	}
 	if !inserted {
 		if classified.Type == ResponseNoData {
@@ -195,4 +211,11 @@ func pipelineStatusFor(t ResponseType) history.PipelineStatus {
 	default:
 		return history.PipelineAwaitingResponse
 	}
+}
+
+func outcomeFor(inserted bool) ReplyOutcome {
+	if inserted {
+		return ReplyNew
+	}
+	return ReplySeen
 }

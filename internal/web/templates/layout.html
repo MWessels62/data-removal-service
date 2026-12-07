@@ -8,7 +8,9 @@
     <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
     {{if .CSRFToken}}<meta name="csrf-token" content="{{.CSRFToken}}">{{end}}
 
+    {{if .CSPNonce}}<meta name="htmx-config" content='{"inlineScriptNonce":"{{.CSPNonce}}"}'>{{end}}
     <script src="/static/js/htmx.min.js"></script>
+    <script src="/static/js/app.js" defer></script>
 
     <!-- Design tokens (colour / elevation / type custom properties, both
          themes). Loaded first; it only declares custom properties, so cascade
@@ -146,7 +148,7 @@
                 b.setAttribute('aria-checked', String(b.dataset.themeSet === mode));
             });
         };
-        const setThemeMode = (mode) => {
+        window.setThemeMode = (mode) => {
             try {
                 if (mode === 'auto') localStorage.removeItem(THEME_KEY);
                 else localStorage.setItem(THEME_KEY, mode);
@@ -173,7 +175,7 @@
             </a>
 
             <!-- Desktop Navigation -->
-            <div class="hidden sm:flex items-stretch gap-1 desktop-nav h-full">
+            <div class="items-stretch gap-1 desktop-nav h-full">
                 <a href="/" class="nav-link {{if eq .Title "Dashboard"}}active{{end}}">Dashboard</a>
                 <a href="/brokers" class="nav-link {{if eq .Title "Data Brokers"}}active{{end}}">Brokers</a>
                 <a href="/pipeline" class="nav-link {{if eq .Title "Pipeline"}}active{{end}}">Pipeline</a>
@@ -196,7 +198,7 @@
                 <form method="POST" action="/api/profile" class="profile-switcher hide-on-phone">
                     {{.CSRFField}}
                     <input type="hidden" name="redirect" value="{{.CurrentPath}}">
-                    <select name="profile_id" onchange="this.form.submit()" aria-label="Active profile">
+                    <select name="profile_id" data-autosubmit aria-label="Active profile">
                         {{range .Profiles}}
                         <option value="{{.ID}}" {{if eq .ID $.ActiveProfile.ID}}selected{{end}}>{{.FirstName}} {{.LastName}} ({{.ID}})</option>
                         {{end}}
@@ -217,19 +219,19 @@
 
                 <!-- Theme: auto, light or dark -->
                 <div class="theme-switch theme-switch-bar" role="radiogroup" aria-label="Theme">
-                    <button type="button" role="radio" aria-checked="false" data-theme-set="auto" aria-label="Match the system theme" title="Auto" onclick="setThemeMode('auto')">
+                    <button type="button" role="radio" aria-checked="false" data-theme-set="auto" aria-label="Match the system theme" title="Auto" data-call="setThemeMode" data-arg="auto">
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                     </button>
-                    <button type="button" role="radio" aria-checked="false" data-theme-set="light" aria-label="Light theme" title="Light" onclick="setThemeMode('light')">
+                    <button type="button" role="radio" aria-checked="false" data-theme-set="light" aria-label="Light theme" title="Light" data-call="setThemeMode" data-arg="light">
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                     </button>
-                    <button type="button" role="radio" aria-checked="false" data-theme-set="dark" aria-label="Dark theme" title="Dark" onclick="setThemeMode('dark')">
+                    <button type="button" role="radio" aria-checked="false" data-theme-set="dark" aria-label="Dark theme" title="Dark" data-call="setThemeMode" data-arg="dark">
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
                     </button>
                 </div>
 
                 <!-- Mobile Menu Button -->
-                <button class="mobile-menu sm:hidden theme-toggle" aria-label="Toggle menu" aria-expanded="false" onclick="var m=document.getElementById('mobile-nav'); var open=!m.classList.contains('hidden'); m.classList.toggle('hidden'); this.setAttribute('aria-expanded', String(!open));">
+                <button class="mobile-menu theme-toggle" aria-label="Toggle menu" aria-expanded="false" data-toggle="mobile-nav">
                     <svg fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
                     </svg>
@@ -238,24 +240,24 @@
         </div>
 
         <!-- Mobile Navigation -->
-        <div id="mobile-nav" class="hidden sm:hidden border-t border-[var(--border)] bg-[var(--bg-surface)]">
+        <div id="mobile-nav" class="hidden border-t border-[var(--border)] bg-[var(--bg-surface)]">
             <div class="max-w-6xl mx-auto px-4 py-3 flex flex-col gap-1">
                 <div class="flex items-center justify-between mb-2 px-3"><span class="text-sm text-muted">Theme</span><div class="theme-switch theme-switch-menu" role="radiogroup" aria-label="Theme">
-                    <button type="button" role="radio" aria-checked="false" data-theme-set="auto" aria-label="Match the system theme" title="Auto" onclick="setThemeMode('auto')">
+                    <button type="button" role="radio" aria-checked="false" data-theme-set="auto" aria-label="Match the system theme" title="Auto" data-call="setThemeMode" data-arg="auto">
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/></svg>
                     </button>
-                    <button type="button" role="radio" aria-checked="false" data-theme-set="light" aria-label="Light theme" title="Light" onclick="setThemeMode('light')">
+                    <button type="button" role="radio" aria-checked="false" data-theme-set="light" aria-label="Light theme" title="Light" data-call="setThemeMode" data-arg="light">
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/></svg>
                     </button>
-                    <button type="button" role="radio" aria-checked="false" data-theme-set="dark" aria-label="Dark theme" title="Dark" onclick="setThemeMode('dark')">
+                    <button type="button" role="radio" aria-checked="false" data-theme-set="dark" aria-label="Dark theme" title="Dark" data-call="setThemeMode" data-arg="dark">
                         <svg fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/></svg>
                     </button>
                 </div></div>
                 {{if or (gt (len .Profiles) 1) .LockedProfiles}}
-                <form method="POST" action="/api/profile" class="profile-switcher mb-2">
+                <form method="POST" action="/api/profile" class="profile-switcher mb-2 sm:hidden">
                     {{.CSRFField}}
                     <input type="hidden" name="redirect" value="{{.CurrentPath}}">
-                    <select name="profile_id" onchange="this.form.submit()" aria-label="Active profile" class="w-full">
+                    <select name="profile_id" data-autosubmit aria-label="Active profile" class="w-full">
                         {{range .Profiles}}
                         <option value="{{.ID}}" {{if eq .ID $.ActiveProfile.ID}}selected{{end}}>{{.FirstName}} {{.LastName}} ({{.ID}})</option>
                         {{end}}
@@ -266,12 +268,12 @@
                 </form>
                 {{end}}
                 {{if .LoggedIn}}
-                <form method="POST" action="/logout" class="mb-2">
+                <form method="POST" action="/logout" class="mb-2 sm:hidden">
                     {{.CSRFField}}
                     <button type="submit" class="btn btn-secondary w-full">Log out</button>
                 </form>
                 {{else if .LockedProfiles}}
-                <a href="/login" class="btn btn-secondary w-full mb-2">Log in</a>
+                <a href="/login" class="btn btn-secondary w-full mb-2 sm:hidden">Log in</a>
                 {{end}}
             </div>
         </div>
@@ -298,8 +300,8 @@
         {{end}}
         {{template "content" .}}
     </main>
-    <!-- Phone: the main pages, always one tap away -->
-    <nav class="bottom-nav sm:hidden" aria-label="Pages">
+    <!-- Phone and tablet: the main pages, always one tap away -->
+    <nav class="bottom-nav" aria-label="Pages">
         <a href="/" class="bottom-nav-link {{if eq .Title "Dashboard"}}active{{end}}" {{if eq .Title "Dashboard"}}aria-current="page"{{end}}><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg><span>Dashboard</span></a>
         <a href="/brokers" class="bottom-nav-link {{if eq .Title "Data Brokers"}}active{{end}}" {{if eq .Title "Data Brokers"}}aria-current="page"{{end}}><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg><span>Brokers</span></a>
         <a href="/pipeline" class="bottom-nav-link {{if eq .Title "Pipeline"}}active{{end}}" {{if eq .Title "Pipeline"}}aria-current="page"{{end}}><svg fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg><span>Pipeline</span></a>

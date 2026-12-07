@@ -337,7 +337,7 @@ func (s *Server) scanInbox(w http.ResponseWriter, r *http.Request, opt inbox.Sca
 			</div>
 			<p class="mt-2 text-sm">
 				<a href="/tasks" class="underline font-medium">View action items</a> |
-				<a href="/pipeline" class="underline" onclick="window.location.reload()">Refresh page</a>
+				<a href="/pipeline" class="underline">Refresh page</a>
 			</p>
 		</div>
 	`, sum.Total, len(res.New), updated, sum.Success, sum.FormRequired, sum.ConfirmRequired, sum.Pending, sum.Rejected, sum.NoData, sum.Unknown)
@@ -391,7 +391,7 @@ func (s *Server) handleAPIReclassify(w http.ResponseWriter, r *http.Request) {
 			</div>
 			<p class="mt-2 text-sm">
 				<a href="/tasks" class="underline font-medium">View action items</a> |
-				<a href="/pipeline" class="underline" onclick="window.location.reload()">Refresh page</a>
+				<a href="/pipeline" class="underline">Refresh page</a>
 			</p>
 		</div>
 	`, sum.Total, sum.Updated, sum.Unchanged, sum.Pending, sum.Rejected, sum.NoData, sum.Success, sum.FormRequired, sum.ConfirmRequired, sum.Unknown)

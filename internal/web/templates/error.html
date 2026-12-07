@@ -1,0 +1,17 @@
+{{define "content"}}
+<div class="center-stage">
+<div class="max-w-md w-full fade-in-up">
+    <div class="card p-8 space-y-4">
+        <p class="text-sm font-semibold text-muted">Error {{.Code}}</p>
+        <h1 class="font-display text-2xl font-semibold text-primary">{{.Heading}}</h1>
+        <p class="text-secondary">{{.Explain}}</p>
+        {{if .Detail}}<p class="text-sm text-muted break-words">Details: {{.Detail}}</p>{{end}}
+        <div class="flex flex-wrap gap-2 pt-2">
+            {{if .Back}}<a href="{{.Back}}" class="btn btn-primary">Go back</a>{{end}}
+            <a href="/" class="btn {{if .Back}}btn-secondary{{else}}btn-primary{{end}}">Dashboard</a>
+            <a href="/pipeline" class="btn btn-secondary">Pipeline</a>
+        </div>
+    </div>
+</div>
+</div>
+{{end}}

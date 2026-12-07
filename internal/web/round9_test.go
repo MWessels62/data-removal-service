@@ -197,3 +197,29 @@ func TestReplyHTMLShownAsReadableText(t *testing.T) {
 		}
 	}
 }
+
+func TestReplyPageSenderAndLinkChecks(t *testing.T) {
+	s := smokeServer(t)
+	r := &history.BrokerResponse{ProfileID: "default", BrokerID: "spokeo", BrokerName: "Spokeo", ResponseType: "confirmation_required",
+		EmailFrom: "privacy@spokeo.com", EmailSubject: "Confirm", EmailBody: "Please confirm your request.", NeedsReview: true,
+		ConfirmURL: "https://evil.test/confirm?r=spokeo.com", FormURL: "https://www.spokeo.com/optout", SenderAuth: "fail", ReceivedAt: time.Now()}
+	if err := s.historyStore.AddBrokerResponse(r); err != nil {
+		t.Fatal(err)
+	}
+	page := checkGET(s, fmt.Sprintf("/pipeline/responses/%d", r.ID)).Body.String()
+	for _, want := range []string{"Sender not verified", "hasn&rsquo;t changed Spokeo&rsquo;s status", "Goes to <strong>evil.test</strong>, not Spokeo&rsquo;s own site",
+		"Goes to <strong>www.spokeo.com</strong></p>"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("reply page is missing %q", want)
+		}
+	}
+	ok := &history.BrokerResponse{ProfileID: "default", BrokerID: "spokeo", BrokerName: "Spokeo", ResponseType: "success",
+		EmailFrom: "privacy@spokeo.com", EmailSubject: "Done", EmailBody: "We have removed your data.", SenderAuth: "pass", ReceivedAt: time.Now()}
+	if err := s.historyStore.AddBrokerResponse(ok); err != nil {
+		t.Fatal(err)
+	}
+	page = checkGET(s, fmt.Sprintf("/pipeline/responses/%d", ok.ID)).Body.String()
+	if !strings.Contains(page, "Sender verified") || strings.Contains(page, "Sender not verified") {
+		t.Error("verified sender not shown as verified")
+	}
+}

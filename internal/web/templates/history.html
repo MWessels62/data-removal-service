@@ -27,7 +27,7 @@
         </div>
         <button
             id="clear-failed-btn"
-            onclick="clearFailedRecords()"
+            data-call="clearFailedRecords"
             class="btn btn-danger"
         >
             <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -86,36 +86,25 @@
 
     {{if .History}}
     <!-- Stats Summary -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-8">
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-3">
         <div class="card p-4 text-center">
-            <p class="num text-2xl text-primary">{{len .History}}</p>
-            <p class="text-sm text-muted">Total Requests</p>
+            <p class="num text-2xl text-primary">{{.Total}}</p>
+            <p class="text-sm text-muted">Emails</p>
         </div>
         <div class="card p-4 text-center">
-            <p class="num text-2xl text-success" id="sent-count">0</p>
-            <p class="text-sm text-muted">Successful</p>
+            <p class="num text-2xl text-success">{{.Sent}}</p>
+            <p class="text-sm text-muted">Sent</p>
         </div>
         <div class="card p-4 text-center">
-            <p class="num text-2xl text-error" id="failed-count">0</p>
-            <p class="text-sm text-muted">Failed</p>
+            <p class="num text-2xl text-error">{{.Failed}}</p>
+            <p class="text-sm text-muted">Failed to send</p>
         </div>
         <div class="card p-4 text-center">
-            <p class="num text-2xl text-primary" id="success-rate">0%</p>
-            <p class="text-sm text-muted">Success Rate</p>
+            <p class="num text-2xl text-primary">{{.SentPct}}%</p>
+            <p class="text-sm text-muted">Sent without an error</p>
         </div>
     </div>
-    <script>
-        (function() {
-            let sent = 0, failed = 0;
-            {{range .History}}
-            {{if eq .Status "sent"}}sent++;{{else}}failed++;{{end}}
-            {{end}}
-            document.getElementById('sent-count').textContent = sent;
-            document.getElementById('failed-count').textContent = failed;
-            const total = sent + failed;
-            document.getElementById('success-rate').textContent = total > 0 ? Math.round(sent / total * 100) + '%' : '0%';
-        })();
-    </script>
+    <p class="text-sm text-muted mb-8">These count emails sent, not data removed. What each broker did about them is on the <a href="/pipeline" class="underline">Pipeline</a>.</p>
 
     <!-- History Timeline -->
     <div class="card overflow-hidden">
@@ -146,7 +135,7 @@
                                 <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
                                 </svg>
-                                {{.Template}} template
+                                {{letterLabel .Template}}
                             </span>
                         </div>
 

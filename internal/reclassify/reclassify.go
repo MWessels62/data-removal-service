@@ -76,6 +76,12 @@ func Run(ctx context.Context, store *history.Store, inboxes []config.InboxConfig
 			formURL, confirmURL = resp.FormURL, resp.ConfirmURL
 		}
 
+		// A reply from an unverified sender stays with a person.
+		unverified := inbox.SenderUnverified(resp.SenderAuth)
+		if unverified {
+			needsReview = true
+		}
+
 		// Also refresh confidence/review flags for existing no-data outcomes.
 		if string(newType) != resp.ResponseType || (newType == inbox.ResponseNoData && (confidence != resp.Confidence || needsReview != resp.NeedsReview)) {
 			if err := store.UpdateBrokerResponseClassification(resp.ID, resp.ProfileID, string(newType), formURL, confirmURL, confidence, needsReview); err != nil {
@@ -85,7 +91,7 @@ func Run(ctx context.Context, store *history.Store, inboxes []config.InboxConfig
 		} else {
 			sum.Unchanged++
 		}
-		if newType == inbox.ResponseNoData {
+		if newType == inbox.ResponseNoData && !unverified {
 			if err := store.ResolveNoData(resp.ProfileID, resp.BrokerID, true); err != nil {
 				return nil, fmt.Errorf("failed to reconcile response: %w", err)
 			}

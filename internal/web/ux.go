@@ -221,3 +221,27 @@ func toast(w http.ResponseWriter, msg string) {
 
 // isHTMX reports whether the request came from htmx (an in-place update).
 func isHTMX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }
+
+// letterLabel names a letter template for people: "gdpr" is the GDPR
+// erasure letter, "access-popia" the POPIA check letter, and so on.
+func letterLabel(name string) string {
+	switch name {
+	case "gdpr":
+		return "GDPR erasure letter"
+	case "ccpa":
+		return "CCPA deletion letter"
+	case "generic":
+		return "Removal letter"
+	case "access-popia":
+		return "POPIA check letter"
+	case "access-gdpr":
+		return "GDPR check letter"
+	case "access-generic":
+		return "Check letter"
+	case "custom":
+		return "Your own letter"
+	case "":
+		return "Letter"
+	}
+	return name + " letter"
+}

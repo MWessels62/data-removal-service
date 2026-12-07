@@ -1,9 +1,11 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"embed"
+	"encoding/base64"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -217,6 +219,7 @@ func limitFormBody(w http.ResponseWriter, r *http.Request) {
 func (s *Server) parseTemplates() (map[string]*template.Template, error) {
 	funcs := template.FuncMap{
 		"pipelineLabel": pipelineLabel,
+		"letterLabel":   letterLabel,
 		"appName":       func() string { return AppName },
 		"tone":          statusTone,
 		"when":          when,
@@ -398,13 +401,18 @@ func (s *Server) setupRouter() *chi.Mux {
 	// Middleware
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
+	// First, so every page (the unlock and login pages included) gets the
+	// headers and a script nonce.
+	r.Use(securityHeaders)
 	r.Use(s.reloadConfigOnChange)
 	r.Use(s.requireUnlock)
 	r.Use(s.requireLogin)
 	r.Use(s.markActivity)
 	r.Use(middleware.Compress(5))
 	r.Use(s.requireAllowedHost)
-	r.Use(securityHeaders)
+	// After the host check: the error page carries the layout (profile
+	// names), which a DNS-rebound page must never get.
+	r.Use(s.friendlyErrors)
 
 	// filippo.io/csrf checks Sec-Fetch-Site, not tokens (and isn't the
 	// unmaintained gorilla/csrf, CVE-2025-47909). A DNS-rebound hostname still
@@ -691,11 +699,16 @@ func securityHeaders(next http.Handler) http.Handler {
 		// Control referrer information
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 
-		// CSP: unsafe-inline covers layout.html's <style>, style attributes,
-		// HTMX attributes and small inline scripts. No unsafe-eval; all
-		// assets self-hosted under /static/.
+		// CSP: scripts run only from /static/ or as an inline <script> carrying
+		// this response's nonce (added by renderWithCSRF; htmx copies it onto
+		// scripts it swaps in, via the htmx-config meta tag). Inline event
+		// handlers (onclick=...) are refused: static/js/app.js handles
+		// data-call and friends instead. Styles keep unsafe-inline for
+		// style attributes and htmx's indicator styles. No unsafe-eval.
+		nonce := newCSPNonce()
+		r = r.WithContext(context.WithValue(r.Context(), cspNonceKey{}, nonce))
 		csp := "default-src 'self'; " +
-			"script-src 'self' 'unsafe-inline'; " +
+			"script-src 'self' 'nonce-" + nonce + "'; " +
 			"style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
 			"img-src 'self' data:; " +
 			"font-src 'self' https://fonts.gstatic.com; " +
@@ -1014,8 +1027,39 @@ func (s *Server) renderWithCSRF(w http.ResponseWriter, r *http.Request, name str
 		http.Error(w, "Template not found: "+name, http.StatusInternalServerError)
 		return
 	}
-	err := tmpl.ExecuteTemplate(w, "layout", data)
-	if err != nil {
+	nonce := cspNonceFrom(r)
+	data["CSPNonce"] = nonce
+	var buf bytes.Buffer
+	if err := tmpl.ExecuteTemplate(&buf, "layout", data); err != nil {
 		http.Error(w, "Template error: "+err.Error(), http.StatusInternalServerError)
+		return
 	}
+	_, _ = w.Write(nonceScripts(buf.Bytes(), nonce))
+}
+
+type cspNonceKey struct{}
+
+// newCSPNonce is a fresh random nonce for one response's script-src.
+func newCSPNonce() string {
+	b := make([]byte, 18)
+	if _, err := rand.Read(b); err != nil {
+		panic("csp nonce: " + err.Error())
+	}
+	return base64.RawURLEncoding.EncodeToString(b) // no + or /, which html/template would escape
+}
+
+// cspNonceFrom is the nonce securityHeaders put in the request, "" if none.
+func cspNonceFrom(r *http.Request) string {
+	n, _ := r.Context().Value(cspNonceKey{}).(string)
+	return n
+}
+
+// nonceScripts gives every bare <script> tag in a rendered page the nonce.
+// Only templates can write a literal "<script>": anything from data (a
+// reply's text, a broker name) is HTML-escaped on the way in.
+func nonceScripts(page []byte, nonce string) []byte {
+	if nonce == "" {
+		return page
+	}
+	return bytes.ReplaceAll(page, []byte("<script>"), []byte(`<script nonce="`+nonce+`">`))
 }

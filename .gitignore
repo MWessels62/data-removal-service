@@ -34,14 +34,6 @@ vendor/
 # GoReleaser
 dist/
 
-# Hugo site: generated content + build output
-/site/public/
-/site/resources/
-/site/.hugo_build.lock
-/site/content/brokers/*.md
-!/site/content/brokers/_index.md
-/site/static/brokers.json
-/site/data/
 
 # Logs
 *.log
@@ -79,6 +71,4 @@ delistd-evidence-*.json
 /review.md
 
 # Generated versioned docs (scripts/docs-versions)
-site/content/docs/*/
-site/data/docs_versions.json
 scripts/doc-images/node_modules/
