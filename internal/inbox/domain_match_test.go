@@ -19,8 +19,8 @@ func TestBrokerForDomain(t *testing.T) {
 		"A.B.Intelius.COM.":          "intelius",
 		"bureau.co.za":               "za",
 		"mail.bureau.co.za":          "za",
-		"gmail.com":                  "gmailer", // an exact match still counts
-		"mail.gmail.com":             "",        // never as a parent
+		"gmail.com":                  "", // a shared provider only by full address
+		"mail.gmail.com":             "", // never as a parent
 		"notintelius.com":            "",
 		"intelius.com.attacker.test": "",
 		"co.za":                      "",

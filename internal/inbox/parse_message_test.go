@@ -8,6 +8,7 @@ import (
 	"github.com/emersion/go-imap"
 
 	"github.com/drumandbytes/delistd/internal/broker"
+	"github.com/drumandbytes/delistd/internal/config"
 )
 
 func messageWith(raw string) (*imap.Message, *imap.BodySectionName) {
@@ -93,5 +94,36 @@ func TestParseMessageDecodesLegacyCharsets(t *testing.T) {
 				t.Errorf("body = %q, want it to contain %q", got, c.want)
 			}
 		})
+	}
+}
+
+func TestSharedMailBrokerMatchedByAddressOnly(t *testing.T) {
+	m := NewMonitor(config.InboxConfig{}, []broker.Broker{
+		{ID: "leads", Name: "Leads Co", Email: "Leads.Co@gmail.com", Website: "https://leads.example"},
+		{ID: "acme", Name: "Acme Data", Email: "privacy@broker.example"},
+	})
+	if _, ok := m.brokers["gmail.com"]; ok {
+		t.Fatal("gmail.com is mapped to a broker")
+	}
+	from := func(mailbox, host string) *Email {
+		msg, section := messageWith("Content-Type: text/plain\r\n\r\nhello\r\n")
+		msg.Envelope.From = []*imap.Address{{MailboxName: mailbox, HostName: host}}
+		email, err := m.parseMessage(msg, section)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return email
+	}
+	if e := from("leads.co", "GMail.com"); e.BrokerID != "leads" {
+		t.Errorf("the broker's own gmail address = %q, want leads", e.BrokerID)
+	}
+	if e := from("a.friend", "gmail.com"); e.BrokerID != "" {
+		t.Errorf("a stranger at gmail.com matched %q", e.BrokerID)
+	}
+	if e := from("someone", "mail.gmail.com"); e.BrokerID != "" {
+		t.Errorf("a gmail subdomain matched %q", e.BrokerID)
+	}
+	if e := from("privacy", "broker.example"); e.BrokerID != "acme" {
+		t.Errorf("own-domain broker = %q, want acme", e.BrokerID)
 	}
 }

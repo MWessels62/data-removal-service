@@ -27,6 +27,7 @@ type Monitor struct {
 	config  config.InboxConfig
 	client  *client.Client
 	brokers map[string]broker.Broker // Map of email domain to broker
+	byAddr  map[string]broker.Broker // full address, for brokers on a shared mail provider
 	byID    map[string]broker.Broker // by lower-case broker ID, for plus-address tags
 }
 
@@ -49,12 +50,20 @@ type Email struct {
 func NewMonitor(cfg config.InboxConfig, brokerList []broker.Broker) *Monitor {
 	// Build a map of email domains to brokers for quick lookup
 	brokerMap := make(map[string]broker.Broker)
+	byAddr := make(map[string]broker.Broker)
 	for _, b := range brokerList {
 		if b.Email != "" {
 			parts := strings.Split(b.Email, "@")
 			if len(parts) == 2 {
-				domain := strings.ToLower(parts[1])
-				brokerMap[domain] = b
+				domain := broker.NormalizeDomain(parts[1])
+				// A broker whose address is at gmail.com and the like is
+				// matched by that address only: by domain it would claim
+				// every reply from anyone on that provider.
+				if broker.SharedMailDomain(domain) {
+					byAddr[strings.ToLower(strings.TrimSpace(b.Email))] = b
+				} else {
+					brokerMap[domain] = b
+				}
 			}
 		}
 		// Also map by website domain
@@ -76,6 +85,7 @@ func NewMonitor(cfg config.InboxConfig, brokerList []broker.Broker) *Monitor {
 	return &Monitor{
 		config:  cfg,
 		brokers: brokerMap,
+		byAddr:  byAddr,
 		byID:    byID,
 	}
 }
@@ -309,7 +319,10 @@ func (m *Monitor) parseMessage(msg *imap.Message, section *imap.BodySectionName)
 	}
 
 	// Try to match to a known broker
-	if email.FromDomain != "" {
+	if b, ok := m.byAddr[strings.ToLower(email.From)]; ok {
+		email.BrokerID = b.ID
+		email.BrokerName = b.Name
+	} else if email.FromDomain != "" && !broker.SharedMailDomain(email.FromDomain) {
 		if b, ok := brokerForDomain(m.brokers, email.FromDomain); ok {
 			email.BrokerID = b.ID
 			email.BrokerName = b.Name
