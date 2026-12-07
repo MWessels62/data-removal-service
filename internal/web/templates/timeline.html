@@ -11,6 +11,20 @@
             <p class="text-xs text-muted">{{when .At}}</p>
             <p class="font-semibold text-primary">{{.Title}}</p>
             {{if .Detail}}<p class="text-sm text-secondary break-all">{{.Detail}}</p>{{end}}
+            {{with .Reply}}
+            <details class="reply-details mt-2">
+                <summary class="text-sm font-medium cursor-pointer">Read the reply</summary>
+                {{if .Body}}
+                <div class="reply-body text-sm text-secondary whitespace-pre-wrap break-words p-3 rounded-lg mt-2">{{.Body}}</div>
+                {{else if .Sealed}}
+                <p class="text-sm text-muted mt-2">This reply is stored encrypted. <a href="/login" class="underline">Log in</a> to this profile to read it.</p>
+                {{else}}
+                <p class="text-sm text-muted mt-2">No text was saved for this reply. Check your inbox.</p>
+                {{end}}
+                {{if .Why}}<p class="text-xs text-muted mt-2">Read this way because it says {{range $i, $w := .Why}}{{if $i}}, {{end}}&ldquo;{{$w}}&rdquo;{{end}}.</p>{{end}}
+                {{if .Truncated}}<p class="text-xs text-muted mt-1">Cut short here.</p>{{end}}
+            </details>
+            {{end}}
             {{if .URL}}<a href="{{.URL}}" class="text-sm underline"{{if eq .Kind "search"}} target="_blank" rel="noopener noreferrer"{{end}}>{{.Link}}</a>{{end}}
         </li>
         {{end}}

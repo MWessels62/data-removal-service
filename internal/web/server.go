@@ -494,6 +494,7 @@ func (s *Server) setupRouter() *chi.Mux {
 		r.Post("/check/{brokerID}/mark-sent", s.handleAPICheckMarkSent)
 		r.Post("/search/{brokerID}", s.handleAPISiteSearchRecord)
 		r.Get("/job/active", s.handleAPIJobActive)
+		r.Get("/notifications", s.handleAPINotifications)
 		r.Get("/job/{jobID}/status", s.handleAPIJobStatus)
 		r.Post("/job/{jobID}/cancel", s.handleAPIJobCancel)
 		r.Get("/pipeline/responses", s.handleAPIResponses)

@@ -73,12 +73,12 @@
                         </div>
                         <div>
                             <p class="text-sm text-muted">Created</p>
-                            <p class="text-sm font-medium text-primary">{{.Task.CreatedAt.Format "Jan 2, 2006 3:04 PM"}}</p>
+                            <p class="text-sm font-medium text-primary">{{when .Task.CreatedAt}}</p>
                         </div>
                         {{if .Task.CompletedAt.Valid}}
                         <div>
                             <p class="text-sm text-muted">Completed</p>
-                            <p class="text-sm font-medium text-primary">{{.Task.CompletedAt.Time.Format "Jan 2, 2006 3:04 PM"}}</p>
+                            <p class="text-sm font-medium text-primary">{{when .Task.CompletedAt.Time}}</p>
                         </div>
                         {{end}}
                     </div>

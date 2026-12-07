@@ -221,7 +221,7 @@
                     <div>
                         <p class="text-sm text-muted">Last run</p>
                         {{if .Last}}
-                        <p class="text-secondary">{{.Last.LastRun.Format "Jan 2, 15:04"}}{{if .LastVia}} via {{.LastVia}}{{end}} - {{.Last.Sent}} sent</p>
+                        <p class="text-secondary">{{when .Last.LastRun}}{{if .LastVia}} via {{.LastVia}}{{end}} - {{.Last.Sent}} sent</p>
                         {{if .Last.Error}}<p class="text-sm text-error mt-1">{{.Last.Error}}</p>{{end}}
                         {{else}}
                         <p class="text-secondary">Never</p>
@@ -232,7 +232,7 @@
                 <div class="flex items-start justify-between py-3">
                     <div>
                         <p class="text-sm text-muted">Next run</p>
-                        <p class="text-secondary">Around {{.Next.Format "Jan 2, 15:04"}}</p>
+                        <p class="text-secondary">{{when .Next}}</p>
                     </div>
                 </div>
                 {{end}}
@@ -320,6 +320,23 @@
         </div>
 
         <!-- Request Options Section -->
+        <div class="card p-6" id="notifications" data-tab="email">
+            <div class="flex items-center gap-3 mb-4">
+                <svg class="w-5 h-5 text-muted flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 00-4-5.7V5a2 2 0 10-4 0v.3C7.7 6.2 6 8.4 6 11v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
+                </svg>
+                <div>
+                    <h2 class="font-display text-lg font-semibold text-primary">Desktop notifications</h2>
+                    <p class="text-sm text-muted">A pop-up when a broker replies, while {{appName}} is open in a browser tab</p>
+                </div>
+            </div>
+            <p class="text-sm text-secondary">Replies arrive when the inbox is checked: by Automation, or Scan Inbox on the Pipeline. The pop-up names the broker and what it said; for an encrypted profile it only says a broker replied. This is a setting of this browser.</p>
+            <div class="flex flex-wrap items-center gap-3 mt-4">
+                <button type="button" id="notify-toggle" class="btn btn-secondary" hidden>Turn on notifications</button>
+                <p id="notify-state" class="text-sm text-muted" role="status">Checking this browser…</p>
+            </div>
+        </div>
+
         <div class="card p-6" data-tab="sending">
             <div class="flex items-center gap-3 mb-6">
                 <svg class="w-5 h-5 text-muted flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">

@@ -211,7 +211,12 @@ func (s *Server) handleAPIResponseReviewed(w http.ResponseWriter, r *http.Reques
 		http.Error(w, "Response not found", http.StatusNotFound)
 		return
 	}
-	if r.Header.Get("HX-Request") == "true" {
+	if isHTMX(r) {
+		toast(w, "Marked as reviewed")
+		if r.Header.Get("HX-Target") == "review-decision" {
+			s.renderPartial(w, "partials/review-decision.html", map[string]interface{}{"Reviewed": true})
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -240,7 +245,14 @@ func (s *Server) handleAPIResponseAccept(w http.ResponseWriter, r *http.Request)
 		http.Error(w, "Failed to apply the review: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if r.Header.Get("HX-Request") == "true" {
+	if isHTMX(r) {
+		label := pipelineLabel(string(plan.Status))
+		toast(w, "Accepted: "+plan.Reply.BrokerName+" is now "+label)
+		if r.Header.Get("HX-Target") == "review-decision" {
+			s.renderPartial(w, "partials/review-decision.html", map[string]interface{}{
+				"Accepted": true, "BrokerName": plan.Reply.BrokerName, "BrokerID": plan.Reply.BrokerID, "Label": label, "Kind": string(plan.Status)})
+			return
+		}
 		w.WriteHeader(http.StatusOK)
 		return
 	}

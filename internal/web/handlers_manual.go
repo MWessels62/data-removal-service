@@ -87,6 +87,7 @@ func (s *Server) handleAPIMarkSent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	toast(w, "Marked "+b.Name+" as sent")
 	s.renderPartial(w, "partials/broker-status-badge.html", map[string]interface{}{
 		"ID":     b.ID,
 		"Status": "sent",

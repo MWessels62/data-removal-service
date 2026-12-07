@@ -21,7 +21,9 @@ import (
 type checkRow struct {
 	ID, Name, To, Kind, Subject, Body, Status, OptOutURL string
 	LastSent                                             time.Time
-	Selected, NoEmail                                    bool
+	// StatusAt, when set, is shown after Status as a readable date.
+	StatusAt          time.Time
+	Selected, NoEmail bool
 }
 
 // checkPageView is the Run check page: the web side of `send --stage check`.
@@ -88,7 +90,7 @@ func (s *Server) handleCheckPage(w http.ResponseWriter, r *http.Request) {
 			row.LastSent = st.LastSent
 			switch st.Status {
 			case history.StatusSent:
-				row.Status = "Check sent " + st.LastSent.Format("2 Jan 2006")
+				row.Status, row.StatusAt = "Check sent", st.LastSent
 			case history.StatusFailed:
 				row.Status = "Last check failed to send"
 			}
@@ -96,14 +98,14 @@ func (s *Server) handleCheckPage(w http.ResponseWriter, r *http.Request) {
 		d := due[b.ID]
 		switch d.Kind {
 		case history.DueReminder:
-			row.Status = "Reminder due: no reply to the check sent " + d.Since.Format("2 Jan 2006")
+			row.Status, row.StatusAt = "Reminder due: no reply to the check sent", d.Since
 			opts.ReminderOf = d.Since
 		case history.DueRecheck:
-			row.Status = "Re-check due: last answer " + d.Since.Format("2 Jan 2006")
+			row.Status, row.StatusAt = "Re-check due: last answer", d.Since
 		}
 		if strings.TrimSpace(b.Email) == "" {
 			row.NoEmail = true
-			row.Status = "No email on file: a check needs one"
+			row.Status, row.StatusAt = "No email on file: a check needs one", time.Time{}
 		} else {
 			// Previews use the same render as the send: minimal profile, and
 			// the reminder wording when a reminder is due.
@@ -230,5 +232,6 @@ func (s *Server) handleAPICheckMarkSent(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Failed to record: "+err.Error(), http.StatusInternalServerError)
 		return
 	}
-	_, _ = fmt.Fprintf(w, `<span class="chip chip-success">Check sent %s</span>`, rec.SentAt.Format("2 Jan 2006"))
+	toast(w, "Marked the check to "+b.Name+" as sent")
+	_, _ = fmt.Fprintf(w, `<span class="chip chip-success">Check sent %s</span>`, when(rec.SentAt))
 }

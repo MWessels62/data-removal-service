@@ -146,7 +146,7 @@ func (s *Server) handleResponseReview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Response not found", http.StatusNotFound)
 		return
 	}
-	data := map[string]interface{}{"Title": "Review Response", "Response": response}
+	data := map[string]interface{}{"Title": "Review Response", "Response": response, "Reply": newReplyView(response, 0)}
 	// Say what Accept would do before anyone presses it. It's offered for
 	// any reply whose reading settles a status, reviewed or not, so a reply
 	// marked reviewed before Accept existed can still be applied.
@@ -175,9 +175,9 @@ func (s *Server) handleFormComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// If this was an HTMX request, return updated row HTML
-	if r.Header.Get("HX-Request") == "true" {
-		w.Header().Set("HX-Redirect", "/tasks")
+	// In place: the item's row is swapped for nothing, and a note says so.
+	if isHTMX(r) {
+		toast(w, "Form marked as done")
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -198,9 +198,8 @@ func (s *Server) handleFormSkip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// If this was an HTMX request, return updated row HTML
-	if r.Header.Get("HX-Request") == "true" {
-		w.Header().Set("HX-Redirect", "/tasks")
+	if isHTMX(r) {
+		toast(w, "Skipped")
 		w.WriteHeader(http.StatusOK)
 		return
 	}
@@ -322,7 +321,13 @@ func (s *Server) handleTaskComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Redirect back to helper page to show updated status
+	// From the task list (htmx) the row goes and a note says so; from the
+	// helper page, back to it to show the new status.
+	if isHTMX(r) {
+		toast(w, "Task marked as done")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	http.Redirect(w, r, fmt.Sprintf("/tasks/%d/helper", taskID), http.StatusFound)
 }
 
@@ -343,7 +348,11 @@ func (s *Server) handleTaskSkip(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Redirect back to helper page to show updated status
+	if isHTMX(r) {
+		toast(w, "Task skipped")
+		w.WriteHeader(http.StatusOK)
+		return
+	}
 	http.Redirect(w, r, fmt.Sprintf("/tasks/%d/helper", taskID), http.StatusFound)
 }
 

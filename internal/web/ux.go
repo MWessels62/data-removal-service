@@ -1,9 +1,11 @@
 package web
 
 import (
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"math"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -69,6 +71,17 @@ func relative(t, now time.Time) string {
 		return say(int(d.Hours()/24), "day")
 	}
 	return t.Format("2 Jan 2006")
+}
+
+// agoPhrase is a date for a sentence: "3 days ago", or "on 2 Jan 2026"
+// once relative words stop being useful. Plain text, for snippets.
+func agoPhrase(t time.Time) string {
+	now := time.Now()
+	r := relative(t, now)
+	if d := now.Sub(t); d >= 30*24*time.Hour || d <= -30*24*time.Hour {
+		return "on " + r
+	}
+	return r
 }
 
 // waitingStatus: a broker in one of these has a reply outstanding.
@@ -195,3 +208,16 @@ func (s *Server) nextSteps(cfg *config.Config, p config.NamedProfile) []nextStep
 	}
 	return out
 }
+
+// toast asks the page for a short confirmation ("Saved") instead of a reload:
+// htmx raises a "toast" event from the HX-Trigger header, and layout.html
+// shows it in the live region. Only htmx requests read the header.
+func toast(w http.ResponseWriter, msg string) {
+	b, err := json.Marshal(map[string]string{"toast": msg})
+	if err == nil {
+		w.Header().Set("HX-Trigger", string(b))
+	}
+}
+
+// isHTMX reports whether the request came from htmx (an in-place update).
+func isHTMX(r *http.Request) bool { return r.Header.Get("HX-Request") == "true" }

@@ -43,7 +43,7 @@
                 <div class="flex-1 min-w-0">
                     <label for="check-{{.ID}}" class="font-semibold text-primary">{{.Name}}</label>
                     <span class="chip chip-neutral">{{.Kind}}</span>
-                    <p class="text-sm text-secondary mt-1">{{if .To}}To: {{.To}}{{else}}{{if .OptOutURL}}Web form only: <a href="{{.OptOutURL}}" class="underline" target="_blank" rel="noopener noreferrer">{{.OptOutURL}}</a>{{end}}{{end}} &middot; {{.Status}}</p>
+                    <p class="text-sm text-secondary mt-1">{{if .To}}To: {{.To}}{{else}}{{if .OptOutURL}}Web form only: <a href="{{.OptOutURL}}" class="underline" target="_blank" rel="noopener noreferrer">{{.OptOutURL}}</a>{{end}}{{end}} &middot; {{.Status}}{{with .StatusAt}}{{if not .IsZero}} {{when .}}{{end}}{{end}}</p>
                     {{if .Body}}
                     <details class="mt-2">
                         <summary class="text-sm text-accent">Read the letter</summary>

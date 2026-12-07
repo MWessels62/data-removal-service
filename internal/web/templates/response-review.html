@@ -13,9 +13,9 @@
             </div>
         </div>
         {{if or .AcceptLabel .Response.NeedsReview}}
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="flex flex-wrap items-center gap-3" id="review-buttons">
             {{if .AcceptLabel}}
-            <form action="/api/pipeline/responses/{{.Response.ID}}/accept" method="POST">
+            <form action="/api/pipeline/responses/{{.Response.ID}}/accept" method="POST" hx-post="/api/pipeline/responses/{{.Response.ID}}/accept" hx-target="#review-decision" hx-swap="outerHTML">
                 {{.CSRFField}}
                 <button type="submit" class="btn {{if .Response.NeedsReview}}btn-primary{{else}}btn-secondary{{end}}">
                     <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -26,7 +26,7 @@
             </form>
             {{end}}
             {{if .Response.NeedsReview}}
-            <form action="/api/pipeline/responses/{{.Response.ID}}/reviewed" method="POST">
+            <form action="/api/pipeline/responses/{{.Response.ID}}/reviewed" method="POST" hx-post="/api/pipeline/responses/{{.Response.ID}}/reviewed" hx-target="#review-decision" hx-swap="outerHTML">
                 {{.CSRFField}}
                 <button type="submit" class="btn {{if .AcceptLabel}}btn-secondary{{else}}btn-primary{{end}}">{{if .AcceptLabel}}Dismiss, keep status{{else}}Mark Reviewed{{end}}</button>
             </form>
@@ -34,14 +34,18 @@
         </div>
         {{end}}
     </div>
+    {{if or .AcceptLabel .Response.NeedsReview}}
+    <div id="review-decision">
     {{if .AcceptLabel}}
     <div class="alert alert-info">
         <strong>Accept</strong> agrees with this reading of the reply: {{.Response.BrokerName}}'s latest {{if eq .AcceptStep "Check"}}check{{else}}removal request{{end}} moves to <strong>{{.AcceptLabel}}</strong>, recorded as your decision{{if .Response.NeedsReview}}, and the reply leaves Needs Review. <strong>Dismiss</strong> only takes it off Needs Review{{end}}.
     </div>
     {{end}}
+    </div>
+    {{end}}
 
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div class="lg:col-span-2 card p-6">
+        <div class="lg:col-span-2 card p-6 min-w-0">
             <h2 class="font-display text-lg font-semibold text-primary mb-4">Email</h2>
             <dl class="space-y-3 mb-6">
                 <div>
@@ -50,16 +54,16 @@
                 </div>
                 <div>
                     <dt class="text-xs text-muted">Subject</dt>
-                    <dd class="text-sm text-primary">{{.Response.EmailSubject}}</dd>
+                    <dd class="text-sm text-primary">{{.Reply.Subject}}</dd>
                 </div>
                 <div>
                     <dt class="text-xs text-muted">Received</dt>
-                    <dd class="text-sm text-primary">{{.Response.ReceivedAt.Format "Jan 2, 2006 3:04 PM"}}</dd>
+                    <dd class="text-sm text-primary">{{when .Response.ReceivedAt}}</dd>
                 </div>
             </dl>
-            {{if .Response.EmailBody}}
-            <div class="text-sm text-secondary whitespace-pre-wrap break-words p-4 rounded-lg" style="background: var(--bg-elevated);">{{.Response.EmailBody}}</div>
-            {{else if .Response.Sealed}}
+            {{if .Reply.Body}}
+            <div class="reply-body text-sm text-secondary whitespace-pre-wrap break-words p-4 rounded-lg">{{.Reply.Body}}</div>
+            {{else if .Reply.Sealed}}
             <p class="text-sm text-muted">🔒 This reply is stored encrypted for an encrypted profile. <a href="/login" class="underline">Log in</a> to that profile to read it here.</p>
             {{else}}
             <p class="text-sm text-muted">Email body unavailable. Review the message in your inbox.</p>
@@ -79,6 +83,19 @@
                         <dd class="text-sm text-primary">{{percent .Response.Confidence}}</dd>
                     </div>
                 </dl>
+                {{if or .Reply.Why .Reply.WhyNote}}
+                <div class="why-box mt-4">
+                    <h3 class="text-xs text-muted">Why it was read this way</h3>
+                    {{if .Reply.Why}}
+                    <ul class="mt-1 space-y-1">
+                        {{range .Reply.Why}}<li class="text-sm text-primary">&ldquo;{{.}}&rdquo;</li>{{end}}
+                    </ul>
+                    <p class="text-xs text-muted mt-2">Highlighted in the email.{{if .AcceptLabel}} If this reading is wrong, don&rsquo;t Accept it.{{end}}</p>
+                    {{else}}
+                    <p class="text-sm text-secondary mt-1">{{.Reply.WhyNote}}</p>
+                    {{end}}
+                </div>
+                {{end}}
                 {{if or .Response.FormURL .Response.ConfirmURL}}
                 <div class="mt-4 space-y-2">
                     {{if .Response.FormURL}}

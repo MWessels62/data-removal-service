@@ -134,7 +134,9 @@ func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
 // profile unlocked.
 func (s *Server) markActivity(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !strings.HasPrefix(r.URL.Path, "/static/") && !strings.HasPrefix(r.URL.Path, "/api/job/") {
+		// Background polls (send progress, reply notifications) are not someone
+		// using the page, so they don't hold off the idle logout.
+		if !strings.HasPrefix(r.URL.Path, "/static/") && !strings.HasPrefix(r.URL.Path, "/api/job/") && r.URL.Path != "/api/notifications" {
 			s.lastActivity.Store(time.Now().UnixNano())
 		}
 		next.ServeHTTP(w, r)

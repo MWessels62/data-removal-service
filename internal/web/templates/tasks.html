@@ -127,7 +127,7 @@
                         <p class="text-xs text-accent mt-1 truncate">
                             <a href="{{.FormURL}}" target="_blank" class="hover:underline">{{.FormURL}}</a>
                         </p>
-                        <p class="text-xs text-muted mt-1">Detected {{.DetectedAt.Format "Jan 2, 2006 3:04 PM"}}</p>
+                        <p class="text-xs text-muted mt-1">Detected {{when .DetectedAt}}</p>
                     </div>
 
                     <!-- Actions -->
@@ -195,7 +195,7 @@
                         {{if .Notes}}
                         <p class="text-sm text-secondary mt-2">{{.Notes}}</p>
                         {{end}}
-                        <p class="text-xs text-muted mt-2">Created {{.CreatedAt.Format "Jan 2, 2006 3:04 PM"}}</p>
+                        <p class="text-xs text-muted mt-2">Created {{when .CreatedAt}}</p>
                     </div>
 
                     <!-- Actions -->
@@ -248,7 +248,7 @@
                         </div>
                         <p class="text-xs text-muted mt-1 truncate">{{.EmailSubject}}</p>
                         <p class="text-xs text-secondary mt-1">Response type: {{pipelineLabel .ResponseType}}</p>
-                        <p class="text-xs text-muted mt-1">Received {{.ReceivedAt.Format "Jan 2, 2006 3:04 PM"}}</p>
+                        <p class="text-xs text-muted mt-1">Received {{when .ReceivedAt}}</p>
                     </div>
 
                     <!-- Actions -->

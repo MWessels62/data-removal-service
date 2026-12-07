@@ -412,13 +412,13 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 				item := pipelineItem{BrokerName: d.BrokerName, BrokerID: d.BrokerID, Kind: "due_" + string(d.Kind), Label: pipelineLabel("due_" + string(d.Kind)), At: d.Since, Step: "Check"}
 				switch d.Kind {
 				case history.DueReminder:
-					item.Snippet = "No reply to its check since " + d.Since.Format("2 Jan 2006") + ". One reminder goes out with the next check run."
+					item.Snippet = "No reply to its check, sent " + agoPhrase(d.Since) + ". One reminder goes out with the next check run."
 					item.URL, item.Action = "/pipeline/check?broker_ids="+url.QueryEscape(d.BrokerID), "Send reminder"
 				case history.DueRecheck:
-					item.Snippet = "Its last answer was " + d.Since.Format("2 Jan 2006") + ". Brokers re-list people, so it is worth asking again."
+					item.Snippet = "Its last answer came " + agoPhrase(d.Since) + ". Brokers re-list people, so it is worth asking again."
 					item.URL, item.Action = "/pipeline/check?broker_ids="+url.QueryEscape(d.BrokerID), "Check again"
 				case history.DueResearch:
-					item.Snippet = "You last searched its site on " + d.Since.Format("2 Jan 2006") + ". Search it again and record what it shows."
+					item.Snippet = "You last searched its site " + agoPhrase(d.Since) + ". Search it again and record what it shows."
 					item.URL, item.Action = "/pipeline/search#site-"+d.BrokerID, "Search again"
 				}
 				v.Items = append(v.Items, item)
@@ -438,7 +438,7 @@ func (s *Server) pipelineResults(profileID string, f pipelineFilter, stats Pipel
 								due = b.CheckDeadlineDate
 							}
 							v.Items = append(v.Items, pipelineItem{BrokerName: b.BrokerName, BrokerID: b.BrokerID, Kind: "complaint", Label: "Past deadline",
-								Snippet: "Its reply was due " + due.Format("2 Jan 2006") + " and hasn't come. You can complain to the regulator: the pack fills in the form and gathers your evidence.",
+								Snippet: "Its reply was due " + agoPhrase(*due) + " and hasn't come. You can complain to the regulator: the pack fills in the form and gathers your evidence.",
 								URL:     "/complaints/" + url.PathEscape(b.BrokerID), Action: "Prepare complaint", At: *due})
 						}
 					}

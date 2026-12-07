@@ -428,6 +428,96 @@
             });
         })();
     </script>
+    <!-- In-place confirmations: htmx raises "toast" from a response's
+         HX-Trigger header (see toast() in ux.go); a failed htmx request
+         says so here too, instead of failing silently. -->
+    <div id="toast-region" class="toast-region" role="status" aria-live="polite"></div>
+    <script>
+        (function() {
+            var region = document.getElementById('toast-region');
+            function show(msg, tone) {
+                if (!region || !msg) return;
+                var t = document.createElement('div');
+                t.className = 'toast toast-' + (tone || 'success');
+                t.textContent = msg;
+                region.appendChild(t);
+                setTimeout(function() {
+                    t.classList.add('toast-out');
+                    setTimeout(function() { t.remove(); }, 250);
+                }, 3500);
+            }
+            window.expungeToast = show;
+            document.body.addEventListener('toast', function(e) {
+                var d = e.detail || {};
+                show(typeof d === 'string' ? d : (d.value || 'Saved'));
+            });
+            document.body.addEventListener('htmx:afterRequest', function(e) {
+                if (!e.detail.failed) return;
+                var text = (e.detail.xhr && e.detail.xhr.responseText || '').replace(/<[^>]*>/g, ' ').trim();
+                show('That didn\u2019t work' + (text ? ': ' + text.slice(0, 140) : '.'), 'error');
+            });
+        })();
+    </script>
+
+    <!-- Desktop notifications for new replies, while a tab is open. Opt-in
+         per browser (Settings > Email > Desktop notifications); polls
+         /api/notifications, which doesn't count as activity. -->
+    <script>
+        (function() {
+            var KEY = 'expunge-notify', SINCE = 'expunge-notify-since', EVERY = 60000;
+            var supported = 'Notification' in window;
+            function on() { return supported && Notification.permission === 'granted' && localStorage.getItem(KEY) === 'on'; }
+
+            async function poll() {
+                if (!on()) return;
+                var since = localStorage.getItem(SINCE) || '0';
+                try {
+                    var resp = await fetch('/api/notifications?since=' + encodeURIComponent(since), {headers: {'Accept': 'application/json'}});
+                    if (!resp.ok || !(resp.headers.get('Content-Type') || '').includes('json')) return;
+                    var data = await resp.json();
+                    var items = data.items || [];
+                    localStorage.setItem(SINCE, String(data.now));
+                    if (since === '0' || !items.length) return;
+                    if (items.length > 3) {
+                        notify(items.length + ' brokers replied', 'Open the Pipeline to see them.', '/pipeline?view=responses', 'expunge-replies');
+                    } else {
+                        items.forEach(function(it) { notify(it.title, it.body, it.url, 'expunge-reply-' + it.id); });
+                    }
+                } catch (e) { /* offline or logged out: try again next time */ }
+            }
+            function notify(title, body, url, tag) {
+                var n = new Notification(title, {body: body, tag: tag, icon: '/static/favicon.svg'});
+                n.onclick = function() { window.focus(); location.href = url; n.close(); };
+            }
+            if (on()) { poll(); setInterval(poll, EVERY); }
+
+            // The Settings switch, when this page has one.
+            document.addEventListener('DOMContentLoaded', function() {
+                var btn = document.getElementById('notify-toggle'), state = document.getElementById('notify-state');
+                if (!btn || !state) return;
+                function render() {
+                    btn.hidden = true;
+                    if (!supported) { state.textContent = 'This browser can\u2019t show notifications for this page.'; return; }
+                    if (Notification.permission === 'denied') { state.textContent = 'Blocked for this site in the browser\u2019s settings. Allow notifications there, then come back.'; return; }
+                    btn.hidden = false;
+                    if (on()) { state.textContent = 'On in this browser.'; btn.textContent = 'Turn off'; }
+                    else { state.textContent = 'Off.'; btn.textContent = 'Turn on notifications'; }
+                }
+                btn.addEventListener('click', async function() {
+                    if (on()) { localStorage.setItem(KEY, 'off'); render(); show('Notifications off'); return; }
+                    var p = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
+                    if (p === 'granted') {
+                        localStorage.setItem(KEY, 'on');
+                        localStorage.removeItem(SINCE);
+                        poll(); setInterval(poll, EVERY);
+                        show('Notifications on');
+                    }
+                    render();
+                });
+                render();
+            });
+        })();
+    </script>
 </body>
 </html>
 {{end}}

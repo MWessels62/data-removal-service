@@ -29,7 +29,7 @@ func (s *Server) handleAPIBounces(w http.ResponseWriter, r *http.Request) {
 		b.WriteString(`<ul class="mt-2 text-sm space-y-1">`)
 		for _, it := range dead {
 			fmt.Fprintf(&b, `<li><span class="font-semibold">%s</span> - %s (%s), %s</li>`,
-				template.HTMLEscapeString(it.Email), template.HTMLEscapeString(it.Broker.Name), template.HTMLEscapeString(it.Broker.ID), it.ReceivedAt.Format("2006-01-02"))
+				template.HTMLEscapeString(it.Email), template.HTMLEscapeString(it.Broker.Name), template.HTMLEscapeString(it.Broker.ID), when(it.ReceivedAt))
 		}
 		b.WriteString(`</ul>`)
 		fmt.Fprintf(&b, `<p class="mt-3 text-sm">Clearing keeps the broker and its other details and notes the old address; use Brokers, "no email" to find them afterwards.</p>

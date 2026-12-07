@@ -78,8 +78,9 @@ func TestFormCompleteAndSkip(t *testing.T) {
 				t.Fatal(err)
 			}
 			rec := do(t, s, http.MethodPost, "/forms/spokeo/"+c.action, hx)
-			if hx && (rec.Code != http.StatusOK || rec.Header().Get("HX-Redirect") != "/tasks") {
-				t.Errorf("%s hx: %d %q", c.action, rec.Code, rec.Header().Get("HX-Redirect"))
+			// In place: the row goes (empty body) and a toast says so, no reload.
+			if hx && (rec.Code != http.StatusOK || rec.Header().Get("HX-Redirect") != "" || !strings.Contains(rec.Header().Get("HX-Trigger"), "toast")) {
+				t.Errorf("%s hx: %d redirect %q trigger %q", c.action, rec.Code, rec.Header().Get("HX-Redirect"), rec.Header().Get("HX-Trigger"))
 			}
 			if !hx && (rec.Code != http.StatusFound || rec.Header().Get("Location") != "/tasks") {
 				t.Errorf("%s: %d %q", c.action, rec.Code, rec.Header().Get("Location"))

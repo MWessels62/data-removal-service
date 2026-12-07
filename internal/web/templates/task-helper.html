@@ -12,18 +12,18 @@
         <div class="flex flex-wrap gap-6 text-sm">
             <div>
                 <span class="text-muted">Created:</span>
-                <span class="font-medium text-primary">{{.Task.CreatedAt.Format "Jan 2, 2006 3:04 PM"}}</span>
+                <span class="font-medium text-primary">{{when .Task.CreatedAt}}</span>
             </div>
             {{if .Task.OpenedAt.Valid}}
             <div>
                 <span class="text-muted">First Opened:</span>
-                <span class="font-medium text-primary">{{.Task.OpenedAt.Time.Format "Jan 2, 2006 3:04 PM"}}</span>
+                <span class="font-medium text-primary">{{when .Task.OpenedAt.Time}}</span>
             </div>
             {{end}}
             {{if .Task.CompletedAt.Valid}}
             <div>
                 <span class="text-muted">Completed:</span>
-                <span class="font-medium text-success">{{.Task.CompletedAt.Time.Format "Jan 2, 2006 3:04 PM"}}</span>
+                <span class="font-medium text-success">{{when .Task.CompletedAt.Time}}</span>
             </div>
             {{end}}
         </div>

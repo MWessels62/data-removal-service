@@ -17,7 +17,13 @@ type timelineEvent struct {
 	Title, Detail string
 	URL, Link     string // an optional link and its text
 	Kind          string // letter, reply, search, problem
+	// Reply is the reply's text for a reply event, shown when it's expanded.
+	Reply *replyView
 }
+
+// timelineReplyLimit keeps a long reply's inline preview short; the reply's
+// own page shows all of it.
+const timelineReplyLimit = 2000
 
 // handleBrokerTimeline lists everything that happened with one broker for the
 // active profile, oldest first: letters, reminders, site searches and
@@ -69,8 +75,9 @@ func (s *Server) handleBrokerTimeline(w http.ResponseWriter, r *http.Request) {
 		if rep.NeedsReview {
 			label += " (needs your review)"
 		}
+		rv := newReplyView(&rep, timelineReplyLimit)
 		events = append(events, timelineEvent{At: rep.ReceivedAt, Kind: "reply", Title: "Reply: " + label,
-			Detail: rep.EmailSubject, URL: fmt.Sprintf("/pipeline/responses/%d", rep.ID), Link: "Read it"})
+			Detail: rep.EmailSubject, URL: fmt.Sprintf("/pipeline/responses/%d", rep.ID), Link: "Open its page", Reply: &rv})
 	}
 	if len(events) == 0 {
 		http.Error(w, "Nothing on record for this broker in this profile", http.StatusNotFound)

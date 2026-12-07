@@ -30,7 +30,7 @@ func TestDueChecksShowOnRunCheckAndActionRequired(t *testing.T) {
 	seedWebCheck(t, s, "za-two", time.Now().AddDate(0, 0, -200), "smtp", history.PipelineNoData)
 
 	page := checkGET(s, "/pipeline/check").Body.String()
-	for _, want := range []string{"Reminder due: no reply to the check sent " + first.Format("2 Jan 2006"), "Re-check due", "Subject: Reminder: "} {
+	for _, want := range []string{"Reminder due: no reply to the check sent <time datetime=\"" + first.Format(time.RFC3339), "Re-check due", "Subject: Reminder: "} {
 		if !strings.Contains(page, want) {
 			t.Errorf("Run check page is missing %q", want)
 		}
