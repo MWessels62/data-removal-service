@@ -1,7 +1,5 @@
 {{define "content"}}
 <div class="fade-in-up">
-    {{template "partials/concept-lawn.html" .}}
-
     <!-- Header -->
     <div class="flex flex-col md:flex-row items-start md:items-end justify-between gap-4 mb-8">
         <div>
@@ -10,8 +8,6 @@
         </div>
         <a href="/brokers" class="btn btn-primary">Send Removal Requests</a>
     </div>
-
-    {{template "partials/bolder-banner.html" .}}
 
     <!-- What's next: everything waiting on you, most pressing first -->
     <section class="card p-6 mb-8 next-steps" aria-labelledby="next-steps-title">
@@ -33,6 +29,11 @@
         </div>
         {{end}}
     </section>
+
+    <!-- The design's scene (hidden unless chosen) sits below What's next, so
+         what needs you is on the first screen. -->
+    {{template "partials/concept-lawn.html" .}}
+    {{template "partials/bolder-banner.html" .}}
 
     <!-- Figures: one sheet, no icon tiles -->
     <ul class="figures mb-8">

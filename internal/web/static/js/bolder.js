@@ -52,10 +52,12 @@
         // in front; never under reduced motion.
         setInterval(function () {
             if (!bolder() || calm.matches || !seen || document.hidden || !banner.offsetParent) return;
-            var up = holes.filter(function (h) { return h.classList.contains('up'); });
-            var down = holes.filter(function (h) { return !h.classList.contains('up'); });
-            if (up.length < 3) down[Math.random() * down.length | 0].classList.add('up');
-            else up[Math.random() * up.length | 0].classList.remove('up');
+            // A phone shows fewer holes; move only the ones on show.
+            var shown = holes.filter(function (h) { return h.offsetParent; });
+            var up = shown.filter(function (h) { return h.classList.contains('up'); });
+            var down = shown.filter(function (h) { return !h.classList.contains('up'); });
+            if (down.length && up.length < Math.ceil(shown.length / 2)) down[Math.random() * down.length | 0].classList.add('up');
+            else if (up.length) up[Math.random() * up.length | 0].classList.remove('up');
         }, 1300);
     }
 

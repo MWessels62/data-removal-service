@@ -44,8 +44,8 @@
 [data-design="concept"] .brand-wordmark { font-size: 27px; text-emphasis: filled dot #2a1230; text-emphasis-position: under right; }
 [data-design="concept"] .brand-wordmark [class^="fade-"] { opacity: 1; }
 
-/* Type */
-[data-design="concept"] main h1, [data-design="concept"] main h2, [data-design="concept"] main h3, [data-design="concept"] .brand-wordmark {
+/* Type: page and section titles only (broker names stay in Figtree) */
+[data-design="concept"] main h1, [data-design="concept"] main h2.font-display, [data-design="concept"] .brand-wordmark {
     font-family: "Bagel Fat One", Figtree, sans-serif; font-weight: 400; letter-spacing: 0;
 }
 
@@ -57,6 +57,11 @@
 [data-design="concept"] .btn-danger, [data-design="concept"] .btn.text-error { color: #ad2444; }
 [data-design="concept"] .btn:active { transform: translateY(4px) scale(1.03, .95); box-shadow: none; }
 [data-design="concept"] .btn:disabled:active { transform: none; }
+
+/* Flat buttons in the broker list, where every row has four */
+[data-design="concept"] main table .btn, [data-design="concept"] #broker-list .btn { border: 1.5px solid #dcc9e0; box-shadow: none; font-weight: 600; }
+[data-design="concept"] main table .btn { min-height: 34px; }
+[data-design="concept"] main table .btn:active, [data-design="concept"] #broker-list .btn:active { transform: none; }
 
 /* The concept's moles are taller than the lilac ones */
 [data-design="concept"] .pipeline-result .mole-md { width: 76px; height: 76px; }
@@ -73,20 +78,17 @@
 [data-design="concept"] #progress-bar::after { width: 84px; height: 42px; right: -34px; background-image: url("/static/img/concept-dig.svg"); }
 [data-design="concept"] #current-broker { padding-bottom: 34px; }
 
-/* The lawn game that opens the Dashboard */
-[data-design="concept"] .lawnhost { width: 100vw; margin: -32px calc(50% - 50vw) 28px; padding-bottom: 22px; background: radial-gradient(circle at 22px 0, #2f9c6b 22px, transparent 23px) 0 100% / 44px 22px repeat-x; }
-[data-design="concept"] .notice + .fade-in-up .lawnhost { margin-top: 0; }
-[data-design="concept"] .lawnhost .say { background: #ffc83d; color: #2a1230; padding: 20px max(5vw, 16px) 0; text-align: center; --focus: #2a1230; }
-[data-design="concept"] .lawnhost .say-head { font: 400 clamp(28px, 3.6vw, 46px)/1.08 "Bagel Fat One", Figtree, sans-serif; max-width: 22ch; margin: 0 auto; text-wrap: balance; }
-[data-design="concept"] .lawnhost .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 18px; align-items: center; margin-top: 16px; font-weight: 600; }
-[data-design="concept"] .lawnhost .lawn-go { min-height: 50px; font-size: 17px; border-width: 3px; }
-[data-design="concept"] .lawnhost .hill { display: block; width: 100%; height: clamp(40px, 5vw, 66px); background: #ffc83d; margin-bottom: -1px; }
-[data-design="concept"] .lawnhost .lawn { position: relative; background: linear-gradient(#2f9c6b, transparent 90px), repeating-linear-gradient(90deg, #2f9c6b 0 7vw, #2b9264 7vw 14vw); padding: 0 max(3vw, 10px) 14px; color: #fff; }
+/* The lawn game, below What's next on the Dashboard. Kept short: one row. */
+[data-design="concept"] .lawnhost { width: 100vw; margin: 0 calc(50% - 50vw) 32px; padding-bottom: 16px; background: radial-gradient(circle at 16px 0, #2f9c6b 16px, transparent 17px) 0 100% / 32px 16px repeat-x; }
+[data-design="concept"] .lawnhost .say { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px 28px; background: #ffc83d; color: #2a1230; padding: 18px max(5vw, 16px) 0; text-align: center; --focus: #2a1230; }
+[data-design="concept"] .lawnhost .say-head { font: 400 clamp(22px, 2.2vw, 28px)/1.12 "Bagel Fat One", Figtree, sans-serif; max-width: 30ch; margin: 0; text-wrap: balance; }
+[data-design="concept"] .lawnhost .cta { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 14px; align-items: center; font-weight: 600; }
+[data-design="concept"] .lawnhost .hill { display: block; width: 100%; height: 34px; background: #ffc83d; margin-bottom: -1px; }
+[data-design="concept"] .lawnhost .lawn { position: relative; background: linear-gradient(#2f9c6b, transparent 60px), repeating-linear-gradient(90deg, #2f9c6b 0 7vw, #2b9264 7vw 14vw); padding: 0 max(3vw, 10px) 8px; color: #fff; }
 [data-design="concept"] .lawnhost .talk { position: relative; z-index: 2; margin: auto; width: fit-content; max-width: 100%; background: #fff; color: #2a1230; font-weight: 700; padding: 8px 20px; border-radius: 999px; text-align: center; }
-[data-design="concept"] .lawnhost .holes { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 780px; margin: -26px auto 0; }
+[data-design="concept"] .lawnhost .holes { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); max-width: 1040px; margin: -4px auto 0; }
 [data-design="concept"] .lawnhost .hole { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: pointer; position: relative; -webkit-tap-highlight-color: transparent; touch-action: manipulation; border-radius: 22px; }
 [data-design="concept"] .lawnhost .hole:focus-visible { outline: 3px solid #fff; outline-offset: -3px; }
-[data-design="concept"] .lawnhost .hole:nth-child(n+5) { margin-top: -18%; }
 [data-design="concept"] .lawnhost .hole svg { display: block; width: 100%; height: auto; overflow: visible; pointer-events: none; }
 [data-design="concept"] .lawnhost .m { transform: translate(20px, 200px); transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); }
 [data-design="concept"] .lawnhost .hole.up .m { transform: translate(20px, 8px); }
@@ -102,9 +104,10 @@
 [data-design="concept"] .lawnhost .mal.on { opacity: 1; }
 [data-design="concept"] .lawnhost .mal.glide { transition: left .24s ease-out, top .24s ease-out, opacity .15s; }
 [data-design="concept"] .lawnhost .mal svg { transform: rotate(28deg); transform-origin: 88% 88%; overflow: visible; }
-[data-design="concept"] .lawnhost .tally { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 28px; font-weight: 700; color: #fff; background: #1c6444; width: fit-content; max-width: 100%; margin: 14px auto 0; padding: 8px 22px; border-radius: 999px; }
+[data-design="concept"] .lawnhost .tally { display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 28px; font-weight: 700; color: #fff; background: #1c6444; width: fit-content; max-width: 100%; margin: 0; padding: 6px 18px; border-radius: 999px; }
 [data-design="concept"] .lawnhost .tally span { white-space: nowrap; }
-[data-design="concept"] .lawnhost .lawn-note { background: #1c6444; width: fit-content; max-width: 100%; margin: 8px auto 0; padding: 4px 16px; border-radius: 999px; font-size: 14px; text-align: center; }
+[data-design="concept"] .lawnhost .lawn-note { background: #1c6444; width: fit-content; max-width: 100%; margin: 0; padding: 6px 16px; border-radius: 999px; font-size: 14px; text-align: center; }
+[data-design="concept"] .lawnhost .lawn-foot { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 12px; margin-top: 10px; }
 
 @media (hover: hover) and (pointer: fine) {
     [data-design="concept"] .lawnhost .holes, [data-design="concept"] .lawnhost .hole { cursor: none; }
@@ -112,10 +115,13 @@
 @media (max-width: 640px) {
     [data-design="concept"] .pipeline-result .mole-md { width: 56px; height: 56px; }
 }
+@media (max-width: 900px) {
+    [data-design="concept"] .lawnhost .holes { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    [data-design="concept"] .lawnhost .hole:nth-child(n+5) { display: none; }
+}
 @media (max-width: 560px) {
-    [data-design="concept"] .lawnhost .holes { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: -10px; }
-    [data-design="concept"] .lawnhost .hole:nth-child(n+7) { display: none; }
-    [data-design="concept"] .lawnhost .hole:nth-child(n+3) { margin-top: -24%; }
+    [data-design="concept"] .lawnhost .holes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    [data-design="concept"] .lawnhost .hole:nth-child(n+4) { display: none; }
     [data-design="concept"] .lawnhost .mal { width: 84px; }
 }
 @media (prefers-reduced-motion: reduce) {

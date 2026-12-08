@@ -32,6 +32,22 @@ func statusTone(kind string) string {
 	return "neutral"
 }
 
+// moleFor names the mole drawing for a Pipeline row (mole designs): its own
+// prop for the four things you do by hand, otherwise the status colour's.
+func moleFor(kind string) string {
+	switch kind {
+	case "captcha", "awaiting_captcha":
+		return "captcha"
+	case "form", "manual_form", "form_required":
+		return "form"
+	case "confirm", "confirmation", "confirmation_required", "awaiting_confirmation":
+		return "confirm"
+	case "review":
+		return "review"
+	}
+	return statusTone(kind)
+}
+
 // when renders t as "3 days ago" / "in 5 days", with the full date on hover.
 func when(t time.Time) template.HTML {
 	if t.IsZero() {

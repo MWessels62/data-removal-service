@@ -159,7 +159,7 @@ func TestBolderBannerSaysWhatIsTrue(t *testing.T) {
 	}{
 		{PipelineStats{}, 0, "No brokers written to yet", "Nothing needs you.", ""},
 		{PipelineStats{Confirmed: 1, AwaitingResponse: 2, CheckSent: 1}, 0, "1 broker dealt with, 3 still to answer", "Nothing needs you.", ""},
-		{PipelineStats{Confirmed: 4, NoData: 5, CheckNotFound: 1, EmailSent: 31}, 2, "10 brokers dealt with, 31 still to answer", "What's next, below, has something for you.", "Nothing needs you"},
+		{PipelineStats{Confirmed: 4, NoData: 5, CheckNotFound: 1, EmailSent: 31}, 2, "10 brokers dealt with, 31 still to answer", "What's next, above, has something for you.", "Nothing needs you"},
 	}
 	for _, c := range cases {
 		b := newBolderBanner(c.st, c.steps)
@@ -173,7 +173,7 @@ func TestBolderBannerSaysWhatIsTrue(t *testing.T) {
 	if !ok {
 		t.Fatal("the Dashboard has no Bolder banner")
 	}
-	banner, _, _ = strings.Cut(banner, `aria-labelledby="next-steps-title"`)
+	banner, _, _ = strings.Cut(banner, `class="figures`)
 	for _, want := range []string{"No brokers written to yet", "Whacking is just for fun. Expunge does the real deleting.", `aria-label="Whack the email mole"`, `type="button"`} {
 		if !strings.Contains(banner, want) {
 			t.Errorf("the banner is missing %q", want)
@@ -266,8 +266,7 @@ func TestConceptLawnIsOnlyDecoration(t *testing.T) {
 	if !ok {
 		t.Fatal("the Dashboard has no lawn")
 	}
-	lawn, _, _ = strings.Cut(lawn, "Welcome back")
-	lawn, _, _ = strings.Cut(lawn, "<h1")
+	lawn, _, _ = strings.Cut(lawn, "data-bonk")
 	for _, want := range []string{"Just a game: the moles and the button send and delete nothing.", "Let Expunge do it", "or whack them yourself", `aria-label="Hole 1, email is up"`} {
 		if !strings.Contains(lawn, want) {
 			t.Errorf("the lawn is missing %q", want)
@@ -296,5 +295,34 @@ func TestConceptLawnIsOnlyDecoration(t *testing.T) {
 	head, _, _ := strings.Cut(page, "</head>")
 	if !strings.Contains(head, "onePalette || mode === 'dark'") || strings.Count(head, "localStorage.removeItem(THEME_KEY)") != 1 {
 		t.Error("Mole concept should override the palette without touching the stored theme")
+	}
+}
+
+// Rows for the four things you do by hand get their own mole; the rest keep
+// their status colour's, and every name has a drawing in both sets.
+func TestRowMolesSayWhatToDo(t *testing.T) {
+	for kind, want := range map[string]string{"captcha": "captcha", "manual_form": "form", "form_required": "form",
+		"confirm": "confirm", "confirmation_required": "confirm", "review": "review",
+		"check_needs_you": "warning", "success": "success", "rejected": "error", "email_sent": "neutral"} {
+		if got := moleFor(kind); got != want {
+			t.Errorf("moleFor(%q) = %q, want %q", kind, got, want)
+		}
+		for _, f := range []string{"static/img/moles.svg", "static/img/concept-moles.svg"} {
+			b, err := os.ReadFile(f)
+			if err != nil || strings.Count(string(b), `<symbol id="m-`+want+`"`) != 1 {
+				t.Errorf("%s should have one m-%s: %v", f, want, err)
+			}
+		}
+	}
+}
+
+// What needs you comes first: both scenes sit below What's next.
+func TestScenesSitBelowWhatsNext(t *testing.T) {
+	page := checkGET(smokeServer(t), "/").Body.String()
+	next := strings.Index(page, `id="next-steps-title"`)
+	for _, scene := range []string{"data-lawn", "data-bonk"} {
+		if at := strings.Index(page, scene); next < 0 || at < next {
+			t.Errorf("%s should come after What's next", scene)
+		}
 	}
 }

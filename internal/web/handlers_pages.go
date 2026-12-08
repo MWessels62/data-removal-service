@@ -173,7 +173,7 @@ func newBolderBanner(st PipelineStats, steps int) bolderBanner {
 	}
 	b.Line = "Expunge is on watch. Nothing needs you."
 	if steps > 0 {
-		b.Line = "Expunge is on watch. What's next, below, has something for you."
+		b.Line = "Expunge is on watch. What's next, above, has something for you."
 	}
 	return b
 }

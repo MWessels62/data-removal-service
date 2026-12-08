@@ -119,7 +119,7 @@
         <div id="pipeline-results" class="space-y-3">
             {{range .Items}}
             <article class="pipeline-result" data-kind="{{.Kind}}">
-                {{if and .ReviewID .AcceptLabel (eq (tone .Kind) "success")}}<div class="mole-spot mole-spot-win"><svg class="mole mole-md mole-before" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-flag"/></svg><svg class="mole mole-md mole-after" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-success"/></svg></div>{{else}}<div class="mole-spot"><svg class="mole mole-md" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-{{tone .Kind}}"/></svg></div>{{end}}
+                {{if and .ReviewID .AcceptLabel (eq (tone .Kind) "success")}}<div class="mole-spot mole-spot-win"><svg class="mole mole-md mole-before" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-flag"/></svg><svg class="mole mole-md mole-after" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-success"/></svg></div>{{else}}<div class="mole-spot"><svg class="mole mole-md" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-{{mole .Kind}}"/></svg></div>{{end}}
                 <div class="pipeline-result-main">
                     <div class="pipeline-result-title">
                         {{if .BrokerID}}<a href="/brokers/{{.BrokerID}}/timeline" class="font-semibold text-primary hover:underline" title="Everything with {{.BrokerName}}, in date order">{{.BrokerName}}</a>{{else}}<a href="{{.URL}}" class="font-semibold text-primary hover:underline">{{.BrokerName}}</a>{{end}}
