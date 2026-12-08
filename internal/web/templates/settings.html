@@ -526,6 +526,17 @@
             </div>
         </div>
     </div>
+
+    <!-- Design: deliberately small. How pages look, not what they say; kept
+         in this browser (layout.html applies it before the page draws). -->
+    <fieldset class="design-pick" aria-describedby="design-pick-note">
+        <legend>Design</legend>
+        <label><input type="radio" name="design" value="current" checked> Current</label>
+        <label><input type="radio" name="design" value="original"> Original</label>
+        <label><input type="radio" name="design" value="bolder"> Bolder</label>
+        <label><input type="radio" name="design" value="concept"> Concept</label>
+        <span id="design-pick-note" class="sr-only">Changes how pages look, not what they say. Applies at once, in this browser.</span>
+    </fieldset>
 </div>
 
 <script>

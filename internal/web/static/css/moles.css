@@ -1,0 +1,72 @@
+/* Only in the mole designs: every rule here is keyed on [data-moles], which
+   layout.html sets on <html> for original, bolder and concept. Current (the
+   default) gets none of it, and its pictures are the plain icons below.
+
+   The Expunge moles: your details keep popping up, so each status is a mole in
+   a hole, and the holes are the dots of the Fade Out mark. Decoration only:
+   every mole is aria-hidden and the words beside it carry the meaning.
+   Hole colours are tokens (--mole-*). Poses live in static/img/moles.svg. m-success, m-warning, m-error and
+   m-neutral follow statusTone (ux.go), so `m-{{tone .Kind}}` picks one. */
+[data-moles] .mole { flex: none; display: block; width: 32px; height: 32px; overflow: visible; pointer-events: none; }
+[data-moles] .mole-md { width: 56px; height: 56px; }
+[data-moles] .mole-lg { width: 112px; height: 112px; }
+[data-moles] .mole-center { margin: 0 auto 16px; }
+[data-moles] .mole-row { display: flex; align-items: center; gap: 16px; }
+[data-moles] .mole-label { display: inline-flex; align-items: center; gap: 12px; }
+
+/* A hop when you point at a row, so the list feels alive without moving by itself */
+@keyframes mole-hop { 30% { transform: translateY(-5px) scale(0.96, 1.05); } 60% { transform: scale(1.06, 0.92); } }
+[data-moles] a:hover > .mole-label .mole, [data-moles] .pipeline-result:hover .mole:not(.mole-after) { animation: mole-hop 420ms var(--ease-out); transform-origin: 50% 100%; }
+
+/* The big ones pop up once when the page opens */
+@keyframes mole-pop { from { transform: translateY(24px) scale(1.1, 0.5); opacity: 0; } 60% { transform: translateY(-6px) scale(0.96, 1.06); opacity: 1; } }
+[data-moles] .mole-lg { animation: mole-pop 520ms var(--ease-out) 120ms backwards; transform-origin: 50% 100%; }
+
+/* Accepting a "deleted" or "no data" reply: the mole waving a white flag gets
+   the sponge and a flower takes its place, while the broker's name is dotted
+   out, the way scribes marked a word for deletion (the origin of "expunge").
+   htmx holds the row for 1200ms meanwhile (swap:1200ms on the Accept button). */
+[data-moles] .mole-spot { position: relative; flex: none; }
+[data-moles] .mole-spot .mole-after { position: absolute; inset: 0; transform: scale(0); transform-origin: 50% 85%; }
+[data-moles] .mole-spot-win::after { content: ""; position: absolute; left: 24px; top: -36px; width: 60px; height: 60px; background: url("/static/img/mole-sponge.svg") center / contain no-repeat; opacity: 0; transform-origin: 90% 90%; pointer-events: none; }
+@keyframes mole-swing { 0% { opacity: 1; transform: rotate(16deg); } 40% { opacity: 1; transform: rotate(48deg); } 62% { opacity: 1; transform: rotate(-30deg); } 100% { opacity: 0; transform: rotate(16deg); } }
+@keyframes mole-squash { 45% { transform: scale(1.35, 0.3); opacity: 1; } 100% { transform: scale(1, 0); opacity: 0; } }
+@keyframes mole-bloom { 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+@keyframes mole-gone { to { opacity: 0; transform: scale(0.985); } }
+[data-moles] .pipeline-result.htmx-swapping .mole-spot-win::after { animation: mole-swing 620ms ease-in; }
+[data-moles] .pipeline-result.htmx-swapping .mole-spot-win .mole-before { animation: mole-squash 260ms ease-out 360ms forwards; transform-origin: 50% 85%; }
+[data-moles] .pipeline-result.htmx-swapping .mole-spot-win .mole-after { animation: mole-bloom 320ms var(--ease-out) 560ms forwards; }
+[data-moles] .pipeline-result.htmx-swapping:has(.mole-spot-win) .pipeline-result-title > a { text-emphasis: filled dot var(--success); text-emphasis-position: under right; }
+[data-moles] .pipeline-result.htmx-swapping:has(.mole-spot-win) { animation: mole-gone 220ms ease-in 980ms forwards; }
+
+/* Phones stack the row, so the mole moves to its top corner */
+@media (max-width: 640px) {
+    [data-moles] .pipeline-result { position: relative; }
+    [data-moles] .pipeline-result > .mole-spot { position: absolute; right: 20px; top: 14px; }
+    [data-moles] .pipeline-result-main { padding-right: 68px; }
+    [data-moles] .mole-spot-win::after { left: -14px; top: -30px; }
+}
+
+/* Sending: a mole tunnels along at the end of the progress bar */
+[data-moles] #progress-bar { position: relative; min-width: 8px; }
+[data-moles] #current-broker { padding-bottom: 24px; }
+[data-moles] #progress-bar::after { content: ""; position: absolute; right: -24px; bottom: 2px; width: 62px; height: 33px; background: url("/static/img/mole-dig.svg") center bottom / contain no-repeat; transform-origin: 50% 100%; animation: mole-dig 460ms ease-in-out infinite alternate; }
+@keyframes mole-dig { from { transform: scaleY(0.86); } to { transform: scaleY(1.1) rotate(2deg); } }
+
+/* Log in: the mole covers its eyes while the passphrase box is in use */
+[data-moles] .mole-hide { position: relative; width: 112px; height: 112px; margin-bottom: 8px; animation: mole-pop 520ms var(--ease-out) 120ms backwards; transform-origin: 50% 100%; }
+[data-moles] .mole-hide .mole { position: absolute; inset: 0; animation: none; }
+[data-moles] .mole-hide .mole-paw { transition: transform 320ms var(--ease-out); }
+[data-moles] .card:has(#passphrase:focus) .mole-paw-l { transform: translate(16px, -51px) rotate(8deg); }
+[data-moles] .card:has(#passphrase:focus) .mole-paw-r { transform: translate(-16px, -51px) rotate(-8deg); }
+
+/* The wordmark: point at it and the last letters vanish one by one */
+[data-moles] .brand-wordmark [class^="fade-"] { display: inline-block; transition: opacity var(--dur-short), transform var(--dur-short); }
+[data-moles] a:hover > .brand-wordmark .fade-1, [data-moles] a:hover > .brand-wordmark .fade-2, [data-moles] a:hover > .brand-wordmark .fade-3 { opacity: 0; transform: translateY(5px) scale(0.6); }
+[data-moles] a:hover > .brand-wordmark .fade-2 { transition-delay: 80ms; }
+[data-moles] a:hover > .brand-wordmark .fade-1 { transition-delay: 160ms; }
+
+/* Current: the plain icons show and the moles don't. Templates keep both,
+   marked .design-plain and .design-moles; mole SVGs are .mole. */
+:root:not([data-moles]) .mole, :root:not([data-moles]) .mole-spot, :root:not([data-moles]) .design-moles { display: none; }
+[data-moles] .design-plain { display: none; }

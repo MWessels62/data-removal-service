@@ -107,8 +107,8 @@ func TestReviewDecisionInPlace(t *testing.T) {
 	// From the task list (no target) the row just goes.
 	r3 := addReply(t, s, "unknown", "Hi again", "Hello", true)
 	rec = hxRequest(t, s, http.MethodPost, fmt.Sprintf("/api/pipeline/responses/%d/reviewed", r3.ID), "", nil)
-	if tr := rec.Header().Get("HX-Trigger"); rec.Body.Len() != 0 || !strings.Contains(tr, "toast") || !strings.Contains(tr, "pipeline-changed") {
-		t.Errorf("reviewed from list: %q %q", rec.Body.String(), tr)
+	if tr, after := rec.Header().Get("HX-Trigger"), rec.Header().Get("HX-Trigger-After-Settle"); rec.Body.Len() != 0 || !strings.Contains(tr, "toast") || !strings.Contains(after, "pipeline-changed") {
+		t.Errorf("reviewed from list: %q %q %q", rec.Body.String(), tr, after)
 	}
 }
 

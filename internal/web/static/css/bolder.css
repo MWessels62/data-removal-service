@@ -1,0 +1,70 @@
+/* Bolder moles: the Original moles (moles.css) plus large scenes and effects.
+   Every rule is keyed on [data-design="bolder"] (set by the head script in
+   layout.html from the Design setting), so no other design sees any of it.
+   Pieces only Bolder shows carry .design-bolder; they stay hidden elsewhere. */
+
+:root:not([data-design="bolder"]) .design-bolder { display: none; }
+[data-design="bolder"] body { overflow-x: clip; }
+
+/* The night scene: Dashboard banner and the sending tunnel */
+[data-design="bolder"] .night { position: relative; overflow: hidden; border-radius: 16px; background: #2b2668; color: #fff; isolation: isolate; }
+[data-design="bolder"] .night::before { content: ""; position: absolute; right: 7%; top: 26px; width: 84px; height: 84px; border-radius: 50%; background: #FFF4C7; z-index: -1; }
+[data-design="bolder"] .night .stars { position: absolute; inset: 0 0 0 62%; z-index: -2; background: radial-gradient(circle, #fff 1.5px, transparent 2px) 0 0 / 97px 71px, radial-gradient(circle, #9D92FF 1.5px, transparent 2px) 40px 30px / 143px 113px; }
+[data-design="bolder"] .night .night-head { font-weight: 700; font-size: clamp(26px, 4vw, 40px); line-height: 1.1; margin: 0; color: #fff; }
+[data-design="bolder"] .night .tx { padding: 26px 28px 12px; max-width: 62%; }
+[data-design="bolder"] .night .tx p + p { margin: 8px 0 0; color: #dedaff; }
+[data-design="bolder"] .ground { position: relative; margin-top: 26px; background: #17143f; padding: 0 14px 18px; }
+[data-design="bolder"] .ground::before { content: ""; position: absolute; left: -5%; width: 110%; top: -34px; height: 90px; border-radius: 50%; background: #17143f; z-index: -1; }
+[data-design="bolder"] .hs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); max-width: 980px; margin: auto; }
+[data-design="bolder"] .hl { position: relative; border: 0; padding: 0; background: none; cursor: pointer; touch-action: manipulation; border-radius: 12px; }
+[data-design="bolder"] .hl:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+[data-design="bolder"] .hl svg { width: 100%; height: auto; display: block; overflow: visible; }
+[data-design="bolder"] .hl .mv { transform: translateY(175px); transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); }
+[data-design="bolder"] .hl.up .mv { transform: none; }
+[data-design="bolder"] .hl.hit .mv { animation: bolder-squash .3s; }
+@keyframes bolder-squash { 50% { transform: translateY(50px) scaleY(.5); } }
+[data-design="bolder"] .hl text { font: 700 17px Figtree, sans-serif; text-anchor: middle; fill: #14132B; }
+[data-design="bolder"] .fun { font-size: 14px; color: #c9c3ff; text-align: center; margin: 8px 0 0; }
+
+/* Bonk: the sponge and its bubbles (bolder.js adds and removes them) */
+[data-design="bolder"] .spg { position: absolute; z-index: 9; pointer-events: none; background: url("/static/img/mole-sponge.svg") center / contain no-repeat; transform-origin: 90% 90%; }
+[data-design="bolder"] .bb { position: absolute; z-index: 9; border-radius: 50%; border: 2px solid #fff; background: #ffffff55; pointer-events: none; }
+
+/* Pipeline: larger moles; Accept shakes the page and says so */
+[data-design="bolder"] .pipeline-result .mole-md { width: 92px; height: 92px; }
+[data-design="bolder"] .mole-label .mole { width: 48px; height: 48px; }
+[data-design="bolder"] .mole-spot-win::after { display: none; }
+[data-design="bolder"] .shk { animation: bolder-shake .35s .3s; }
+@keyframes bolder-shake { 25% { transform: translate(-5px, 4px); } 50% { transform: translate(5px, -3px); } 75% { transform: translate(-3px, 2px); } }
+[data-design="bolder"] .gone { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); z-index: 60; background: #3DD6A3; color: #04271c; font-weight: 700; font-size: 20px; padding: 14px 28px; border-radius: 999px; white-space: nowrap; max-width: calc(100vw - 32px); overflow: hidden; text-overflow: ellipsis; }
+
+/* Login and error: a large mole on a night-sky card */
+[data-design="bolder"] .mole-lg { width: 210px; height: 210px; }
+[data-design="bolder"] .mole-hide { zoom: 1.8; margin-inline: auto; }
+[data-design="bolder"] .mole-hide .mole-lg { width: 112px; height: 112px; }
+[data-design="bolder"] .night-card { background: #2b2668; border-color: #5a51b8; --text-primary: #fff; --text-secondary: #dedaff; --text-muted: #c9c3ff; color: #fff; }
+[data-design="bolder"] .night-card .mole-lg { margin-inline: auto; }
+[data-design="bolder"].light .night-card input, [data-design="bolder"].light .night-card select, [data-design="bolder"].light .night-card .btn-secondary { color: #14132B; }
+[data-design="bolder"] .night-card code { color: #fff; }
+
+/* Sending: an underground scene that follows the real progress */
+[data-design="bolder"] #progress-bar::after { display: none; }
+[data-design="bolder"] #current-broker { padding-bottom: 6px; }
+[data-design="bolder"] .dig { margin-top: 18px; height: 300px; }
+[data-design="bolder"] .dig .soil { position: absolute; inset: 120px 0 0; background: #17143f; border-top: 10px solid #3a3480; }
+[data-design="bolder"] .dig .tn { position: absolute; left: 0; top: 176px; height: 92px; width: 0; background: #0b0920; border-radius: 0 50px 50px 0; transition: width .4s linear; min-width: 120px; }
+[data-design="bolder"] .dig .tn svg { position: absolute; right: -6px; bottom: 4px; width: 104px; height: 104px; animation: mole-dig .4s infinite alternate; }
+[data-design="bolder"] .dig .tops { position: absolute; inset: 34px 4% auto; display: flex; justify-content: space-between; }
+[data-design="bolder"] .dig .tops svg { width: clamp(44px, 9vw, 92px); height: auto; overflow: visible; }
+
+@media (max-width: 640px) {
+    [data-design="bolder"] .hs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    [data-design="bolder"] .night::before { width: 48px; height: 48px; right: 16px; }
+    [data-design="bolder"] .night .tx { max-width: none; padding-right: 72px; }
+    [data-design="bolder"] .pipeline-result .mole-md { width: 56px; height: 56px; }
+    [data-design="bolder"] .mole-lg { width: 170px; height: 170px; }
+    [data-design="bolder"] .mole-hide { zoom: 1.4; }
+}
+@media (prefers-reduced-motion: reduce) {
+    [data-design="bolder"] .night *, [data-design="bolder"] .shk { animation: none !important; transition: none !important; }
+}

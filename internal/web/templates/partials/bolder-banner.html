@@ -1,0 +1,22 @@
+<!-- Bolder design only (bolder.css hides it elsewhere). The headline restates
+     real counts (newBolderBanner). The moles are a toy: bonking one changes
+     nothing (bolder.js), and the note under them says so. -->
+<div class="night design-bolder mb-8" data-bonk>
+    <div class="stars"></div>
+    <div class="tx">
+        <p class="night-head font-display">{{.Banner.Headline}}</p>
+        <p>{{.Banner.Line}}</p>
+    </div>
+    <div class="ground">
+        <svg width="0" height="0" class="absolute" aria-hidden="true" focusable="false"><defs>
+            <clipPath id="bonk-clip"><path d="M-30-60H190V128H145a65 20 0 0 1-130 0H-30Z"/></clipPath>
+            <g id="bonk-top"><ellipse cx="80" cy="132" rx="75" ry="25" fill="var(--mole-rim,#4A4780)"/><ellipse cx="80" cy="128" rx="65" ry="20" fill="var(--mole-hole,#0D0C20)"/></g>
+            <g id="bonk-body"><path d="M80 20q-6-11-14-11M80 20q0-13 4-18M80 20q8-9 16-9" fill="none" stroke="#7B6FE0" stroke-width="5" stroke-linecap="round"/><circle cx="42" cy="43" r="10" fill="#7B6FE0"/><circle cx="118" cy="43" r="10" fill="#7B6FE0"/><circle cx="42" cy="44" r="5" fill="#FFA9BA"/><circle cx="118" cy="44" r="5" fill="#FFA9BA"/><path d="M20 131c4-23 14-35 15-53 3-40 21-62 45-62s42 22 45 62c1 18 11 30 15 53a62 19 0 0 1-120 0Z" fill="#9D92FF"/><path d="M102 23c14 10 21 29 23 55 1 18 11 30 15 53-3 7-13 13-28 16 8-34 6-92-10-124Z" fill="#7B6FE0"/><path d="M55 44c4-10 10-16 18-19" fill="none" stroke="#C9C3FF" stroke-width="5" stroke-linecap="round"/><ellipse cx="80" cy="76" rx="29" ry="21" fill="#EDEBFF"/><path d="M48 73l-20-5M48 79l-20 3M112 73l20-5M112 79l20 3" stroke="#4B4399" stroke-width="2.5" stroke-linecap="round"/><path d="M80 75v7M69 84q11 8 22 0" fill="none" stroke="#14132B" stroke-width="3" stroke-linecap="round"/><path d="M74 87h12v8q-6 4-12 0Z" fill="#fff" stroke="#14132B" stroke-width="2"/><ellipse cx="80" cy="67" rx="13" ry="9.5" fill="#FF8DA1"/><ellipse cx="76" cy="64" rx="4" ry="2.5" fill="#fff" opacity=".75"/><circle cx="63" cy="51" r="5.5" fill="#14132B"/><circle cx="97" cy="51" r="5.5" fill="#14132B"/><circle cx="65" cy="49" r="1.8" fill="#fff"/><circle cx="99" cy="49" r="1.8" fill="#fff"/></g>
+            <g id="bonk-lip"><path d="M15 129a65 20 0 0 0 130 0l7 2a73 25 0 0 1-144 0Z" fill="var(--mole-rim,#4A4780)"/></g>
+        </defs></svg>
+        <div class="hs" role="group" aria-label="Mole game, just for fun">
+            {{range .BonkMoles}}<button type="button" class="hl{{if .Up}} up{{end}}" aria-label="Whack the {{.Name}} mole"><svg viewBox="0 -8 160 170" aria-hidden="true" focusable="false"><use href="#bonk-top"/><g clip-path="url(#bonk-clip)"><g class="mv"><use href="#bonk-body"/><rect x="22" y="96" width="116" height="30" rx="6" fill="#fff" stroke="#14132B" stroke-width="3"/><text x="80" y="117">{{.Name}}</text></g></g><use href="#bonk-lip"/></svg></button>{{end}}
+        </div>
+        <p class="fun">Whacking is just for fun. Expunge does the real deleting.</p>
+    </div>
+</div>

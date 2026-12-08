@@ -221,7 +221,7 @@ func backToActions(w http.ResponseWriter, r *http.Request, msg string) {
 	const next = "/pipeline?view=actions"
 	if isHTMX(r) && r.Header.Get("HX-Target") != "review-decision" {
 		toast(w, msg)
-		pipelineChanged(w)
+		pipelineChangedAfterSettle(w)
 		w.WriteHeader(http.StatusOK)
 		return
 	}

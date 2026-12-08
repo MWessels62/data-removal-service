@@ -119,6 +119,7 @@
         <div id="pipeline-results" class="space-y-3">
             {{range .Items}}
             <article class="pipeline-result" data-kind="{{.Kind}}">
+                {{if and .ReviewID .AcceptLabel (eq (tone .Kind) "success")}}<div class="mole-spot mole-spot-win"><svg class="mole mole-md mole-before" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-flag"/></svg><svg class="mole mole-md mole-after" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-success"/></svg></div>{{else}}<div class="mole-spot"><svg class="mole mole-md" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-{{tone .Kind}}"/></svg></div>{{end}}
                 <div class="pipeline-result-main">
                     <div class="pipeline-result-title">
                         {{if .BrokerID}}<a href="/brokers/{{.BrokerID}}/timeline" class="font-semibold text-primary hover:underline" title="Everything with {{.BrokerName}}, in date order">{{.BrokerName}}</a>{{else}}<a href="{{.URL}}" class="font-semibold text-primary hover:underline">{{.BrokerName}}</a>{{end}}
@@ -133,7 +134,7 @@
                 <div class="pipeline-result-actions">
                     {{if .ReviewID}}
                     <div class="flex flex-wrap gap-2 justify-end">
-                        {{if .AcceptLabel}}<button type="button" class="btn btn-primary" hx-post="/api/pipeline/responses/{{.ReviewID}}/accept" hx-target="closest article" hx-swap="outerHTML" title="Agree with this reading: {{.BrokerName}} moves to {{.AcceptLabel}}">Accept: {{.AcceptLabel}}</button>{{end}}
+                        {{if .AcceptLabel}}<button type="button" class="btn btn-primary" hx-post="/api/pipeline/responses/{{.ReviewID}}/accept" hx-target="closest article" hx-swap="outerHTML"{{if eq (tone .Kind) "success"}} data-mole-swap="outerHTML swap:1200ms"{{end}} title="Agree with this reading: {{.BrokerName}} moves to {{.AcceptLabel}}">Accept: {{.AcceptLabel}}</button>{{end}}
                         <button type="button" class="btn btn-secondary" hx-post="/api/pipeline/responses/{{.ReviewID}}/reviewed" hx-target="closest article" hx-swap="outerHTML" title="Take it off Needs Review and leave the status as it is">Dismiss</button>
                     </div>
                     <a href="{{.URL}}" class="text-sm text-accent hover:underline">Read it first</a>
@@ -147,12 +148,16 @@
             {{if not .LoadError}}
             <div class="text-center py-8">
                 {{if or .Filter.Search .Filter.Type .Filter.Status .Filter.NeedsReview}}
+                <svg class="mole mole-lg mole-center" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-looking"/></svg>
                 <p class="text-secondary">No matching results</p><p class="text-sm text-muted mt-2">Try another search or clear the filters.</p>
                 {{else if eq .Filter.View "actions"}}
+                <svg class="mole mole-lg mole-center" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-asleep"/></svg>
                 <p class="text-secondary">No action required</p><p class="text-sm text-muted mt-2">Your pending forms, tasks and response reviews will appear here.</p>
                 {{else if eq .Filter.View "responses"}}
+                <svg class="mole mole-lg mole-center" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-neutral"/></svg>
                 <p class="text-secondary">No responses yet</p><p class="text-sm text-muted mt-2">Scan your inbox to check for broker responses.</p>
                 {{else}}
+                <svg class="mole mole-lg mole-center" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-hello"/></svg>
                 <p class="text-secondary">No requests yet</p><p class="text-sm text-muted mt-2">Sent removal requests will appear here.</p>
                 {{end}}
             </div>

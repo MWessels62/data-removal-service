@@ -24,14 +24,17 @@ func (s *Server) handleDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	active := s.activeProfile(r)
+	stats, steps := s.getPipelineStats(active.ID), s.nextSteps(cfg, active)
 	data := map[string]interface{}{
 		"Title":         "Dashboard",
 		"Profile":       active.Profile,
 		"BrokerCount":   len(s.brokers().Brokers),
 		"RecentHistory": s.getRecentHistory(active.ID, 10),
 		"Stats":         s.getStats(active.ID),
-		"PipelineStats": s.getPipelineStats(active.ID),
-		"NextSteps":     s.nextSteps(cfg, active),
+		"PipelineStats": stats,
+		"NextSteps":     steps,
+		"Banner":        newBolderBanner(stats, len(steps)),
+		"BonkMoles":     bonkMoles,
 	}
 
 	s.renderWithCSRF(w, r, "dashboard.html", data)
@@ -149,6 +152,30 @@ type PipelineStats struct {
 	CheckNotFound  int
 	CheckNoReply   int
 	ShowCheck      bool
+}
+
+// bonkMoles are the Bolder banner's toy moles: half start up.
+var bonkMoles = []struct {
+	Name string
+	Up   bool
+}{{"email", true}, {"phone", false}, {"address", true}, {"birthday", false}, {"job title", true}, {"full name", false}}
+
+// bolderBanner is the Bolder design's Dashboard headline. It only restates
+// the real counts, and says nothing needs you only when What's next is empty.
+type bolderBanner struct{ Headline, Line string }
+
+func newBolderBanner(st PipelineStats, steps int) bolderBanner {
+	dealt := st.Confirmed + st.NoData + st.CheckNotFound
+	waiting := st.EmailSent + st.AwaitingResponse + st.CheckSent + st.CheckNoReply
+	b := bolderBanner{Headline: "No brokers written to yet"}
+	if dealt+waiting > 0 {
+		b.Headline = fmt.Sprintf("%s dealt with, %d still to answer", plural(dealt, "1 broker", "%d brokers"), waiting)
+	}
+	b.Line = "Expunge is on watch. Nothing needs you."
+	if steps > 0 {
+		b.Line = "Expunge is on watch. What's next, below, has something for you."
+	}
+	return b
 }
 
 func (s *Server) getPipelineStats(profileID string) PipelineStats {

@@ -11,6 +11,8 @@
     {{if .CSPNonce}}<meta name="htmx-config" content='{"inlineScriptNonce":"{{.CSPNonce}}"}'>{{end}}
     <script src="/static/js/htmx.min.js"></script>
     <script src="/static/js/app.js" defer></script>
+    <script src="/static/js/bolder.js" defer></script>
+    <script src="/static/js/concept.js" defer></script>
 
     <!-- Design tokens (colour / elevation / type custom properties, both
          themes). Loaded first; it only declares custom properties, so cascade
@@ -128,6 +130,9 @@
          .w-auto wins the cascade over a same-specificity component class like
          .input{width:100%}. Do not move this <link> earlier. -->
     <link rel="stylesheet" href="/static/css/app.css">
+    <link rel="stylesheet" href="/static/css/moles.css">
+    <link rel="stylesheet" href="/static/css/bolder.css">
+    <link rel="stylesheet" href="/static/css/concept.css">
     <link rel="stylesheet" href="/static/css/utilities.css">
 
     <script>
@@ -142,7 +147,11 @@
         };
         const applyTheme = () => {
             const mode = getThemeMode();
-            const dark = mode === 'dark' || (mode === 'auto' && osDark.matches);
+            // Mole concept has one palette; the stored theme is kept for the
+            // other designs and applies again on leaving it.
+            let onePalette = false;
+            try { onePalette = localStorage.getItem('expunge-design') === 'concept'; } catch (e) {}
+            const dark = onePalette || mode === 'dark' || (mode === 'auto' && osDark.matches);
             document.documentElement.classList.toggle('light', !dark);
             document.querySelectorAll('[data-theme-set]').forEach((b) => {
                 b.setAttribute('aria-checked', String(b.dataset.themeSet === mode));
@@ -159,6 +168,35 @@
 
         // Initialize theme immediately to prevent flash
         applyTheme();
+
+        // Design: how pages look (Settings, at the bottom), separate from
+        // light/dark. "current" is the default and is stored as no value;
+        // anything unknown means current. The three mole designs also set
+        // data-moles, which moles.css keys on.
+        const DESIGN_KEY = 'expunge-design';
+        const DESIGNS = ['current', 'original', 'bolder', 'concept'];
+        const getDesign = () => {
+            let stored = null;
+            try { stored = localStorage.getItem(DESIGN_KEY); } catch (e) {}
+            return DESIGNS.indexOf(stored) > 0 ? stored : 'current';
+        };
+        const applyDesign = () => {
+            const design = getDesign(), root = document.documentElement;
+            root.dataset.design = design;
+            root.toggleAttribute('data-moles', design !== 'current');
+            document.querySelectorAll('input[name="design"]').forEach((r) => { r.checked = r.value === design; });
+            applyTheme();
+        };
+        window.setDesign = (design) => {
+            try {
+                if (DESIGNS.indexOf(design) > 0) localStorage.setItem(DESIGN_KEY, design);
+                else localStorage.removeItem(DESIGN_KEY);
+            } catch (e) {}
+            applyDesign();
+        };
+        window.addEventListener('storage', (e) => { if (e.key === DESIGN_KEY) applyDesign(); });
+        document.addEventListener('DOMContentLoaded', applyDesign);
+        applyDesign();
     </script>
 </head>
 <body>

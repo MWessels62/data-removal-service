@@ -225,16 +225,26 @@ func toast(w http.ResponseWriter, msg string) { addTrigger(w, "toast", msg) }
 // (partials/pipeline-content.html listens for it), e.g. after an inbox scan.
 func pipelineChanged(w http.ResponseWriter) { addTrigger(w, "pipeline-changed", true) }
 
+// pipelineChangedAfterSettle is pipelineChanged once the row's own swap is
+// done, so a list row's Accept animation (mole designs) plays out first.
+func pipelineChangedAfterSettle(w http.ResponseWriter) {
+	addTriggerTo(w, "HX-Trigger-After-Settle", "pipeline-changed", true)
+}
+
 // addTrigger adds an event to the response's HX-Trigger header, keeping any
 // already there, so a toast and a refresh can go together.
 func addTrigger(w http.ResponseWriter, name string, value any) {
+	addTriggerTo(w, "HX-Trigger", name, value)
+}
+
+func addTriggerTo(w http.ResponseWriter, header, name string, value any) {
 	events := map[string]any{}
-	if cur := w.Header().Get("HX-Trigger"); cur != "" {
+	if cur := w.Header().Get(header); cur != "" {
 		_ = json.Unmarshal([]byte(cur), &events)
 	}
 	events[name] = value
 	if b, err := json.Marshal(events); err == nil {
-		w.Header().Set("HX-Trigger", string(b))
+		w.Header().Set(header, string(b))
 	}
 }
 

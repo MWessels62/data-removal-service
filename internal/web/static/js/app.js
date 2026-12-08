@@ -54,5 +54,18 @@
 
     document.addEventListener('change', function (e) {
         if (e.target.matches('[data-autosubmit]') && e.target.form) e.target.form.submit();
+        // The Design choice (Settings): applies at once, no reload.
+        if (e.target.matches('input[name="design"]') && typeof window.setDesign === 'function') window.setDesign(e.target.value);
     });
+
+    // Accepting a confirmed or no-data reply plays a short mole animation in
+    // the mole designs, so htmx holds the row for it. Not in Current, and not
+    // with reduced motion. Set on press, before htmx reads hx-swap.
+    var calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    document.addEventListener('click', function (e) {
+        var b = e.target.closest('[data-mole-swap]');
+        if (!b) return;
+        var moles = document.documentElement.hasAttribute('data-moles') && !calm.matches;
+        b.setAttribute('hx-swap', moles ? b.dataset.moleSwap : 'outerHTML');
+    }, true);
 })();

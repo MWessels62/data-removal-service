@@ -357,6 +357,7 @@ function showProgressUI() {
                 <div id="progress-bar" class="h-2 rounded-full transition-all" style="width: 0%; background: var(--accent);"></div>
             </div>
             <div id="progress-text" class="text-xs text-muted">0 of 0 complete (0 sent, 0 failed)</div>
+            <div id="mole-dig" class="night dig design-bolder" aria-hidden="true"><div class="stars"></div><div class="soil"></div><div class="tops">${'<svg viewBox="0 0 160 160"><use href="/static/img/moles.svg#m-hello"/></svg>'.repeat(6)}</div><div class="tn"><svg viewBox="0 0 160 160"><use href="/static/img/moles.svg#m-neutral"/></svg></div></div>
         </div>
     `;
 }
@@ -371,6 +372,13 @@ function updateProgressDisplay(job) {
     }
     if (progressBar) {
         progressBar.style.width = job.progress + '%';
+    }
+    // Bolder design: the tunnel follows the progress, and each mole on top
+    // ducks once the dig passes it. Hidden (bolder.css) in other designs.
+    const dig = document.getElementById('mole-dig');
+    if (dig) {
+        dig.querySelector('.tn').style.width = job.progress + '%';
+        dig.querySelectorAll('.tops use').forEach((u, i) => u.setAttribute('href', '/static/img/moles.svg#' + (job.progress >= (i + 1) * 15 ? 'm-neutral' : 'm-hello')));
     }
     if (progressText) {
         const processed = job.sent + job.failed;

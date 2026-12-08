@@ -41,6 +41,10 @@
     --border-subtle: oklch(28% 0.045 285);
     --focus: oklch(78% 0.140 285);
 
+    --mole-hole: oklch(12% 0.035 285);
+    --mole-rim: oklch(40% 0.075 285);
+    --mole-soil: oklch(32% 0.065 285);
+
     --shadow: 0 1px 2px oklch(8% 0.03 285 / 0.4);
     --shadow-lg: 0 6px 14px -4px oklch(8% 0.03 285 / 0.5);
 
@@ -82,6 +86,10 @@
     --border: oklch(88% 0.020 288);
     --border-subtle: oklch(93% 0.014 288);
     --focus: oklch(52% 0.220 280);
+
+    --mole-hole: oklch(30% 0.070 285);
+    --mole-rim: oklch(80% 0.050 288);
+    --mole-soil: oklch(70% 0.060 288);
 
     --shadow: 0 1px 2px oklch(30% 0.06 285 / 0.07);
     --shadow-lg: 0 6px 14px -4px oklch(30% 0.06 285 / 0.15);

@@ -1,5 +1,7 @@
 {{define "content"}}
 <div class="fade-in-up">
+    {{template "partials/concept-lawn.html" .}}
+
     <!-- Header -->
     <div class="flex flex-col md:flex-row items-start md:items-end justify-between gap-4 mb-8">
         <div>
@@ -8,6 +10,8 @@
         </div>
         <a href="/brokers" class="btn btn-primary">Send Removal Requests</a>
     </div>
+
+    {{template "partials/bolder-banner.html" .}}
 
     <!-- What's next: everything waiting on you, most pressing first -->
     <section class="card p-6 mb-8 next-steps" aria-labelledby="next-steps-title">
@@ -23,7 +27,10 @@
             {{end}}
         </ul>
         {{else}}
-        <p class="text-secondary mt-2">Nothing needs you right now. Brokers usually answer within 1 to 30 days; their replies will show up here when they need you.</p>
+        <div class="mole-row mt-2">
+            <svg class="mole mole-md" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-asleep"/></svg>
+            <p class="text-secondary">Nothing needs you right now. Brokers usually answer within 1 to 30 days; their replies will show up here when they need you.</p>
+        </div>
         {{end}}
     </section>
 
@@ -69,11 +76,11 @@
             </a>
             {{end}}
             <ul class="ledger-rows mt-4">
-                <li><a href="/pipeline?status=awaiting_response"><span>Waiting for Reply</span><span class="num">{{.PipelineStats.AwaitingResponse}}</span></a></li>
-                <li><a href="/pipeline?status=confirmed"><span>Removal Confirmed</span><span class="num{{if gt .PipelineStats.Confirmed 0}} text-success{{end}}">{{.PipelineStats.Confirmed}}</span></a></li>
-                <li><a href="/pipeline?status=rejected"><span>Request Rejected</span><span class="num{{if gt .PipelineStats.Rejected 0}} text-error{{end}}">{{.PipelineStats.Rejected}}</span></a></li>
-                <li><a href="/pipeline?status=no_data_held"><span>No data held</span><span class="num">{{.PipelineStats.NoData}}</span></a></li>
-                <li><a href="/pipeline?view=actions"><span>Action Needed</span><span class="num{{if gt .PipelineStats.PendingTasks 0}} text-warning{{end}}">{{.PipelineStats.PendingTasks}}</span></a></li>
+                <li><a href="/pipeline?status=awaiting_response"><span class="mole-label"><svg class="mole" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-neutral"/></svg>Waiting for Reply</span><span class="num">{{.PipelineStats.AwaitingResponse}}</span></a></li>
+                <li><a href="/pipeline?status=confirmed"><span class="mole-label"><svg class="mole" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-success"/></svg>Removal Confirmed</span><span class="num{{if gt .PipelineStats.Confirmed 0}} text-success{{end}}">{{.PipelineStats.Confirmed}}</span></a></li>
+                <li><a href="/pipeline?status=rejected"><span class="mole-label"><svg class="mole" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-error"/></svg>Request Rejected</span><span class="num{{if gt .PipelineStats.Rejected 0}} text-error{{end}}">{{.PipelineStats.Rejected}}</span></a></li>
+                <li><a href="/pipeline?status=no_data_held"><span class="mole-label"><svg class="mole" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-clear"/></svg>No data held</span><span class="num">{{.PipelineStats.NoData}}</span></a></li>
+                <li><a href="/pipeline?view=actions"><span class="mole-label"><svg class="mole" viewBox="0 0 160 160" aria-hidden="true" focusable="false"><use href="/static/img/moles.svg#m-warning"/></svg>Action Needed</span><span class="num{{if gt .PipelineStats.PendingTasks 0}} text-warning{{end}}">{{.PipelineStats.PendingTasks}}</span></a></li>
             </ul>
         </div>
         {{end}}

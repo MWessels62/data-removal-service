@@ -270,3 +270,10 @@ main:focus { outline: none; }
 .search-record > summary { cursor: pointer; margin-top: 6px; width: max-content; }
 .search-record > summary:hover { text-decoration: underline; }
 @media (max-width: 639px) { .search-row-main { flex-direction: column; align-items: stretch; } }
+
+/* Settings > Design: one quiet line at the foot of the page. Each label keeps
+   a 24px-tall target (WCAG 2.5.8) while the text stays small. */
+.design-pick { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 2px 10px; margin: 28px 0 0; padding: 0; border: 0; font-size: 12px; color: var(--text-muted); }
+.design-pick legend { float: left; margin-right: 2px; padding: 0; }
+.design-pick label { display: inline-flex; align-items: center; gap: 4px; min-height: 24px; cursor: pointer; }
+.design-pick input[type="radio"] { width: 14px; height: 14px; margin: 0; }
